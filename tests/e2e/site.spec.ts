@@ -14,6 +14,7 @@ const ALL_ROUTES = [
   '/tools/pdf-organizer/',
   '/tools/ai-markdown-formatter/',
   '/tools/config-sanitizer/',
+  '/tools/text-cleaner/',
 ]
 
 function trackRuntimeAndNetwork(page: Page) {
@@ -142,7 +143,7 @@ for (const vp of [
   })
 }
 
-test('proves zero external transmission across interactive execution of all 8 published tools', async ({
+test('proves zero external transmission across interactive execution of all 9 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -367,6 +368,32 @@ test('proves zero external transmission across interactive execution of all 8 pu
     .getAttribute('href')
   expect(zipHref).toMatch(/^blob:/)
   expect(await page.getByTestId('download-organized-pdf').count()).toBe(2)
+
+  // 9. Text Cleaner
+  await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'サンプル文を試す' }).click()
+  const xrayPanel = page.getByTestId('cleaner-xray-panel')
+  await expect(xrayPanel).toBeVisible()
+  await expect(xrayPanel).toContainText('[ZWSP U+200B]')
+  await expect(xrayPanel).toContainText('[部首:')
+
+  const cleanerOut = page.locator('#text-cleaner-output')
+  const stdCleanVal = await cleanerOut.inputValue()
+  expect(stdCleanVal).toContain('大阪支社の髙橋様')
+  expect(stdCleanVal).toContain('山田太郎様')
+
+  const presetGroup = page.getByRole('group', { name: '用途プリセット' })
+  await presetGroup.getByRole('button', { name: 'フォーム・CSV提出' }).click()
+  const formCleanVal = await cleanerOut.inputValue()
+  expect(formCleanVal).toContain('(株)サンプル商事')
+  expect(formCleanVal).toContain('令和6年度')
+  expect(formCleanVal).toContain('第(1)四半期')
+  expect(formCleanVal).toContain('0120-345-678')
+  expect(formCleanVal).toContain('150mm')
+  expect(formCleanVal).toContain('髙橋様')
+
+  await page.getByLabel(/人名・旧字異体字も新字体へ変換/).check()
+  expect(await cleanerOut.inputValue()).toContain('高橋様')
 
   // 全ツール実操作中、外部送信が0件であることを確認
   expect(tracker.consoleErrors).toEqual([])

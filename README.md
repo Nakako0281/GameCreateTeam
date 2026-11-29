@@ -25,6 +25,7 @@
 | **PDF 完全ローカル結合・分割・ページ並べ替え** | `/tools/pdf-organizer/` | 複数PDFの無劣化結合・範囲分割・ZIP一括保存・90度回転・A4縦統一・ページ単位注釈/メタデータ除去と再スキャン検証 |
 | **AI出力（Markdown・表）➔ Word / Excel / Slack 整形** | `/tools/ai-markdown-formatter/` | 書式付きHTMLコピー、複数Markdown表のExcel用TSV/BOM付CSV抽出、Slack mrkdwn・平文整形 |
 | **`.env` / JSON / YAML / ログ 秘匿値サニタイズ＆変換** | `/tools/config-sanitizer/` | APIキー・DBパスワード・秘密鍵・K8s Secretの非破壊マスク、`.env.example`生成、`.env`⇔JSON⇔YAML相互変換 |
+| **不可視文字・機種依存文字・全角半角クレンザー＆文字数検査** | `/tools/text-cleaner/` | ゼロ幅スペース・Bidi制御文字・康煕部首・CP932機種依存文字のX線検査と安全整形、書記素文字数・Shift_JIS/UTF-8バイト数算出 |
 
 ---
 
