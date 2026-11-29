@@ -3,7 +3,7 @@
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
 - **最終更新日**: 2026-11-29
-- **運用フェーズ**: `Phase 2 公開準備進行・Wave 3 第2弾完了（計10ツール dev統合中／temotobox.com は 2026-12-07 取得予定）`
+- **運用フェーズ**: `Phase 2 公開準備進行・Wave 3 第3弾完了（計11ツール dev統合中／temotobox.com は 2026-12-07 取得予定）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
@@ -14,7 +14,7 @@
 
 ---
 
-## 1. 実装済みコンテンツ（公開中10ツール ＋ 法務4ページ）
+## 1. 実装済みコンテンツ（公開中11ツール ＋ 法務4ページ）
 
 | 種別 | URLパス | 状態 | 概要 |
 | :--- | :--- | :---: | :--- |
@@ -29,6 +29,7 @@
 | Tool 8 | `/tools/config-sanitizer/` | 実装済み (2026-11-22) | `.env`・JSON/JSONC・マルチドキュメントYAML（K8s Secret含む）・JSONLログの非破壊秘匿値マスク＆`.env.example`生成・相互変換 |
 | Tool 9 | `/tools/text-cleaner/` | 実装済み (2026-11-29) | 不可視文字（ZWSP/BOM/Bidi/Unicode Tags）・PDF由来康煕部首・CP932機種依存文字X線検査＆用途別安全整形・書記素/Shift_JIS/UTF-8文字数計測（#34 Wave 3 優先①） |
 | Tool 10 | `/tools/offline-qr-password/` | 実装済み (2026-11-29) | 社内/来客Wi-Fi（特殊文字1パスエスケープ・IEEE 802.11規格検査・掲示用案内カード印字）＆URLのSVG/PNG QR作成＋CSPRNG生成・NIST SP 800-63B-4実質エントロピー診断（#34 Wave 3 優先②） |
+| Tool 11 | `/tools/jp-business-days/` | 実装済み (2026-11-29) | 日本の営業日・稼働日数計算＆納期逆算・支払期日・和暦シミュレーター（2019〜2035年祝日法・振替/国民の休日・暦要項・銀行/官公庁/企業年末年始・月間検算カレンダー／#34 Wave 3 優先③） |
 | 法務ページ | `/privacy/` | 更新済み (2026-11-23) | プライバシーポリシー・電気通信事業法 外部送信規律公表・CMP記載（入力データ送信ゼロ＋GA4/AdSense分離明記） |
 | 法務ページ | `/terms/` | 更新済み (2026-11-22) | 利用規約・免責事項（設定ファイル・ログ秘匿化の免責＆露出キー無効化案内を追記・H1フレーズ制御適用） |
 | 法務ページ | `/about/` | 刷新済み (2026-11-23) | 入力データ非送信設計・DevTools検証手順（GA4/AdSense通信と入力処理の分離検証手順へ統一・L-14） |
@@ -48,7 +49,7 @@
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — ブランド名 `TemotoBox`・取得対象ドメイン **`temotobox.com`**（すべて小文字・ADR-004）で確定。**他個人開発ドメインとの更新時期統一のため `2026-12-07` に Cloudflare Registrar で購入・接続予定（Issue #32 人間コメント合意済み・`2026-12-07` まで催促リマインド停止）**
   - Issue #33 `[AI] Wave 2（第2弾4ツール）の実装` (`owner:ai`, `status:done`, **4/4 `dev` マージ＆クローズ完了**)
   - Issue #57 `[AI] PIIマスカーの検出率ベンチマーク・往復property test・検出漏れ注意表示` (`owner:ai`, `status:done`, クローズ済み)
-  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **2/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/` 実装済み、残2本 `jp-business-days`・`regex-tester-jp` を順次実装予定)
+  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **3/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 実装済み、残1本 `regex-tester-jp` を次セッションで実装し M1 全12ツール完成予定)
 - **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 合意スケジュール: `2026-12-07` ドメイン公開・12月中旬申請)**:
   - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`2026-12-07` の `temotobox.com` 疎通後に1本目から公開予定、12/07までリマインド停止)
 - **その他 AI運用・品質強化バックログ**:
@@ -61,5 +62,5 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **Wave 3 残2ツール（#34 優先③ `jp-business-days`・優先④ `regex-tester-jp`）・品質衛生スライス2（#59）・保護ファイル承認バッチ（#75）**: `2026-12-05` の M1 期限および `2026-12-07` の本番ドメイン取得日に向け、Wave 3 残2ツール（#34）、E2E分割・アクセシビリティ検査（#59 スライス2）、および保護対象ワークフロー改善（#75・人間承認スライス）を推進する（※ Issue #32・#66 は `2026-12-07` ドメイン購入予定合意済みのため期日前のリマインド不要）。
+1. **Wave 3 ラスト1ツール（#34 優先④ `regex-tester-jp` で初期12ツール完遂）・品質衛生スライス2（#59）・保護ファイル承認バッチ（#75）**: `2026-12-05` の M1 期限および `2026-12-07` の本番ドメイン取得日に向け、Wave 3 最終1ツール（#34 `regex-tester-jp`）、E2E分割・アクセシビリティ検査（#59 スライス2）、および保護対象ワークフロー改善（#75・人間承認スライス）を推進する（※ Issue #32・#66 は `2026-12-07` ドメイン購入予定合意済みのため期日前のリマインド不要）。
 2. **`2026-12-07` ドメイン取得・本番リリース ＆ 記事公開（#32 Track A ＋ #66 ＋ #68）**: 12/7 の `temotobox.com`（小文字）購入に合わせ、最新ツール統合済み `dev ➔ main` リリースPR作成、GSC/GA4登録、および Zenn/Qiita/X 技術記事公開（#66）を実施する。

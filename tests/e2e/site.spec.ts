@@ -16,6 +16,7 @@ const ALL_ROUTES = [
   '/tools/config-sanitizer/',
   '/tools/text-cleaner/',
   '/tools/offline-qr-password/',
+  '/tools/jp-business-days/',
 ]
 
 function trackRuntimeAndNetwork(page: Page) {
@@ -144,7 +145,7 @@ for (const vp of [
   })
 }
 
-test('proves zero external transmission across interactive execution of all 10 published tools', async ({
+test('proves zero external transmission across interactive execution of all 11 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -432,6 +433,43 @@ test('proves zero external transmission across interactive execution of all 10 p
   )
   await page.getByTestId('apply-pw-to-wifi-btn').click()
   await expect(page.locator('#wifi-password-input')).toHaveValue(generatedPw)
+
+  // 11. Japanese Business Days & Wareki Simulator
+  await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('offset-result-card')).toBeVisible()
+  await expect(page.getByTestId('monthly-visual-calendar')).toBeVisible()
+
+  await page.getByRole('button', { name: '連休サンプルを試す' }).click()
+  await expect(page.getByTestId('offset-target-date')).toContainText(
+    '2026年9月30日（水）'
+  )
+  const skippedList = page.getByTestId('skipped-holidays-list')
+  await expect(skippedList).toContainText('敬老の日')
+  await expect(skippedList).toContainText('国民の休日')
+  await expect(skippedList).toContainText('秋分の日')
+  await expect(
+    await page.getByTestId('download-schedule-csv').getAttribute('href')
+  ).toMatch(/^blob:/)
+
+  const bizTabs = page.getByRole('tablist', { name: '計算モード切替' })
+  await bizTabs.getByRole('tab', { name: '期間の日数' }).click()
+  await expect(page.getByTestId('range-business-days')).toContainText('19')
+  await expect(page.getByTestId('range-working-hours')).toContainText('152')
+
+  await bizTabs.getByRole('tab', { name: '支払期日・和暦' }).click()
+  await expect(page.getByTestId('payment-adjusted-date')).toContainText(
+    '2026年12月31日（木）'
+  )
+  await expect(page.getByTestId('bank-yearend-notice')).toBeVisible()
+  await page
+    .getByRole('button', { name: /銀行休業日（12\/31〜1\/3）/ })
+    .click()
+  await expect(page.getByTestId('payment-adjusted-date')).toContainText(
+    '2026年12月30日（水）'
+  )
+
+  await page.locator('#payment-tx-date').fill('2028-08-15')
+  await expect(page.getByTestId('estimated-equinox-badge')).toBeVisible()
 
   const storageState = await page.evaluate(() => ({
     localLen: window.localStorage.length,

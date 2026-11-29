@@ -46,6 +46,7 @@ const CANARY_SECRETS = [
   'CanaryWifiPass_9944_Secret',
   'CANARY_QR_TOKEN_9944',
   'CanaryDiagPass_9944_UltraSecret!',
+  'CanarySecret_Holiday_7766',
 ]
 
 interface RecordedRequest {
@@ -174,7 +175,7 @@ async function setupAdSandbox(page: Page) {
   }
 }
 
-test('proves zero input data leakage across all 10 tools even when AdSense and GA4 scripts are enabled', async ({
+test('proves zero input data leakage across all 11 tools even when AdSense and GA4 scripts are enabled', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -395,6 +396,31 @@ test('proves zero input data leakage across all 10 tools even when AdSense and G
     hash: '',
   })
   await sandbox.snapshotDataLayer('/tools/offline-qr-password/')
+
+  // 11. JP Business Days（独自休業日メモの非漏洩＆ストレージ非汚染検証）
+  await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+  await page.getByTestId('custom-rules-summary').click()
+  await page
+    .locator('#custom-holidays-input')
+    .fill('2026-12-10 CanarySecret_Holiday_7766')
+  await page.getByRole('button', { name: '連休サンプルを試す' }).click()
+  await expect(page.getByTestId('offset-target-date')).toContainText(
+    '2026年9月30日（水）'
+  )
+
+  const bizStorageLeakCheck = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(bizStorageLeakCheck).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
+  await sandbox.snapshotDataLayer('/tools/jp-business-days/')
 
   // 検証1: AdSense と GA4 の外部リクエスト試行が実際に発生・捕捉されていること
   expect(
