@@ -22,6 +22,80 @@ const CLAUSE_BOUNDARY_RE = /[。！？\r\n|｜・—]/
 const FORBIDDEN_CANONICAL_HOST_RE =
   /(?:^|\.)(?:example\.com|pages\.dev|workers\.dev)$/i
 
+export const JS_BUNDLE_BUDGETS = {
+  maxStandardChunkKb: 220,
+  maxPdfChunkKb: 600,
+  maxTotalStandardJsKb: 900,
+}
+
+export function validateJsBundleBudget(
+  distDir,
+  budgets = JS_BUNDLE_BUDGETS
+) {
+  const astroDir = path.join(distDir, '_astro')
+  const errors = []
+  let chunkCount = 0
+  let totalStandardBytes = 0
+
+  if (!fs.existsSync(astroDir)) {
+    return {
+      errors,
+      stats: {
+        chunkCount: 0,
+        totalStandardJsKb: 0,
+        maxStandardChunkKb: budgets.maxStandardChunkKb,
+        maxPdfChunkKb: budgets.maxPdfChunkKb,
+      },
+    }
+  }
+
+  const jsFiles = fs
+    .readdirSync(astroDir)
+    .filter((name) => name.endsWith('.js'))
+    .sort()
+
+  for (const fileName of jsFiles) {
+    const filePath = path.join(astroDir, fileName)
+    const stat = fs.statSync(filePath)
+    if (!stat.isFile()) continue
+    chunkCount += 1
+    const sizeKb = stat.size / 1024
+    const isPdfEngineChunk = /^(?:pdf|pdf-rasterizer)\./i.test(fileName)
+
+    if (isPdfEngineChunk) {
+      if (sizeKb > budgets.maxPdfChunkKb) {
+        errors.push(
+          `[BundleBudget] PDF chunk dist/_astro/${fileName} is ${sizeKb.toFixed(1)} KB (> ${budgets.maxPdfChunkKb} KB limit)`
+        )
+      }
+    } else {
+      totalStandardBytes += stat.size
+      if (sizeKb > budgets.maxStandardChunkKb) {
+        errors.push(
+          `[BundleBudget] Standard JS chunk dist/_astro/${fileName} is ${sizeKb.toFixed(1)} KB (> ${budgets.maxStandardChunkKb} KB limit)`
+        )
+      }
+    }
+  }
+
+  const totalStandardJsKb = totalStandardBytes / 1024
+  if (totalStandardJsKb > budgets.maxTotalStandardJsKb) {
+    errors.push(
+      `[BundleBudget] Total standard JS in dist/_astro is ${totalStandardJsKb.toFixed(1)} KB (> ${budgets.maxTotalStandardJsKb} KB limit)`
+    )
+  }
+
+  return {
+    errors,
+    stats: {
+      chunkCount,
+      totalStandardJsKb: Number(totalStandardJsKb.toFixed(1)),
+      maxStandardChunkKb: budgets.maxStandardChunkKb,
+      maxPdfChunkKb: budgets.maxPdfChunkKb,
+    },
+  }
+}
+
 export function validateRobotsAndCanonical({
   robotsTxt = '',
   canonicalEntries = [],
@@ -439,11 +513,16 @@ export function runSeoAudit({ root = process.cwd() } = {}) {
     }
   }
 
+  // JS バンドルサイズ予算チェック（Issue #59）
+  const bundleResult = validateJsBundleBudget(distDir)
+  errors.push(...bundleResult.errors)
+
   return {
     errors,
     stats: {
       htmlCount: htmlFiles.length,
       toolCount: toolTexts.length,
+      bundleStats: bundleResult.stats,
     },
   }
 }
