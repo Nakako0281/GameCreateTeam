@@ -27,6 +27,7 @@
 | **`.env` / JSON / YAML / ログ 秘匿値サニタイズ＆変換** | `/tools/config-sanitizer/` | APIキー・DBパスワード・秘密鍵・K8s Secretの非破壊マスク、`.env.example`生成、`.env`⇔JSON⇔YAML相互変換 |
 | **不可視文字・機種依存文字・全角半角クレンザー＆文字数検査** | `/tools/text-cleaner/` | ゼロ幅スペース・Bidi制御文字・康煕部首・CP932機種依存文字のX線検査と安全整形、書記素文字数・Shift_JIS/UTF-8バイト数算出 |
 | **オフラインQRコード作成（Wi-Fi・URL）＆パスワード生成・強度診断** | `/tools/offline-qr-password/` | 社内・来客Wi-Fi（特殊文字エスケープ・掲示カード出力）や限定URLのSVG/PNG QR作成、CSPRNGパスワード生成とNIST基準エントロピー診断 |
+| **日本の営業日・稼働日数計算＆納期逆算・和暦シミュレーター** | `/tools/jp-business-days/` | 祝日・振替休日・国民の休日・年末年始（銀行/官公庁/企業）・独自休業日対応のN営業日後・納期逆算・期間稼働時間・支払期日・和暦/年度変換 |
 
 ---
 
