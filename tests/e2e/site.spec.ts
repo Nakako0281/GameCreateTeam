@@ -15,6 +15,7 @@ const ALL_ROUTES = [
   '/tools/ai-markdown-formatter/',
   '/tools/config-sanitizer/',
   '/tools/text-cleaner/',
+  '/tools/offline-qr-password/',
 ]
 
 function trackRuntimeAndNetwork(page: Page) {
@@ -143,7 +144,7 @@ for (const vp of [
   })
 }
 
-test('proves zero external transmission across interactive execution of all 9 published tools', async ({
+test('proves zero external transmission across interactive execution of all 10 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -394,6 +395,56 @@ test('proves zero external transmission across interactive execution of all 9 pu
 
   await page.getByLabel(/人名・旧字異体字も新字体へ変換/).check()
   expect(await cleanerOut.inputValue()).toContain('高橋様')
+
+  // 10. Offline QR & Password Studio
+  await page.goto('/tools/offline-qr-password/', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'サンプルを試す' }).click()
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+  await expect(page.getByTestId('wifi-pw-mini-strength')).toContainText('強度:')
+  await page.getByText(/QR詳細設定・格納文字列の確認/).click()
+  await expect(page.getByTestId('qr-encoded-payload')).toHaveValue(
+    'WIFI:T:WPA;S:Temoto_Guest_5G;P:Guest\\:9mK4-p7X2-w8N3;;'
+  )
+
+  const qrTypeGroup = page.getByRole('group', { name: 'QRコードの種類' })
+  await qrTypeGroup.getByRole('button', { name: 'URL・テキスト' }).click()
+  await page.locator('#qr-text-input').fill('javascript:alert(1)')
+  await expect(page.getByTestId('qr-empty-state')).toContainText(
+    '危険なスキーム'
+  )
+  await page
+    .locator('#qr-text-input')
+    .fill('https://temotobox.com/docs/verify?mode=local')
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+
+  const mainTabs = page.getByRole('tablist', { name: '機能モード切替' })
+  await mainTabs.getByRole('tab', { name: 'パスワード生成・診断' }).click()
+  await expect(page.getByTestId('pw-offline-limit-notice')).toBeVisible()
+  await page.getByRole('button', { name: '弱点診断サンプル' }).click()
+  await expect(page.getByTestId('pw-strength-meter')).toContainText('危険')
+  await expect(page.getByTestId('pw-findings-list')).toContainText('頻出語')
+
+  await page.getByTestId('generate-password-btn').click()
+  const generatedPw = await page.locator('#pw-target-input').inputValue()
+  expect(generatedPw.length).toBe(18)
+  await expect(page.getByTestId('pw-nist-badge')).toContainText(
+    'NIST SP 800-63B-4 単体認証推奨基準'
+  )
+  await page.getByTestId('apply-pw-to-wifi-btn').click()
+  await expect(page.locator('#wifi-password-input')).toHaveValue(generatedPw)
+
+  const storageState = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(storageState).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
 
   // 全ツール実操作中、外部送信が0件であることを確認
   expect(tracker.consoleErrors).toEqual([])

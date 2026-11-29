@@ -232,17 +232,28 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     slug: 'offline-qr-password',
-    name: 'オフラインQRコード生成＆パスワード強度診断',
-    shortTitle: 'オフラインQR・強度診断',
-    titleSegments: ['オフラインQR', '＆強度診断'],
-    shortSummary: '社内Wi-Fi情報やURLを外部送信せずQR生成し、パスワード強度を診断します。',
+    name: 'オフラインQRコード作成（Wi-Fi・URL）＆パスワード生成・強度診断',
+    shortTitle: 'オフラインQR＆パスワード診断',
+    titleSegments: [
+      'オフラインQR作成',
+      '（Wi-Fi・URL）＆',
+      'パスワード生成',
+      '・強度診断',
+    ],
+    shortSummary:
+      '社内Wi-Fiや非公開URLのQRコード・掲示カード作成と、安全なパスワード生成・強度診断を入力データ送信ゼロで完結します。',
     summary:
-      '社内Wi-Fi情報や限定URLを外部APIへ送らずSVG/PNG形式のQRコードを生成し、パスワードのエントロピーもローカル診断します。',
+      '社内・来客用Wi-Fiや限定URLの入力データをサーバーへ送信せず、SVG/PNG形式のQRコードや受付掲示用案内カードを作成。CSPRNGによるパスワード生成とエントロピー・NIST基準の強度診断もブラウザ内で完結します。',
     category: 'daily-dev',
-    categoryLabel: 'セキュリティ補助',
-    status: 'planned',
+    categoryLabel: 'セキュリティ実務',
+    status: 'published',
     wave: 3,
-    keywords: ['QRコード 作成 サーバー送信なし', 'パスワード 強度 チェック 安全'],
+    keywords: [
+      'Wi-Fi QRコード 作成 安全 ブラウザ完結',
+      'QRコード 作成 SVG 入力データ送信なし',
+      'パスワード 強度 チェック エントロピー',
+      'NIST パスワード 15文字 生成',
+    ],
     iconKey: 'qr-code',
   },
 ]

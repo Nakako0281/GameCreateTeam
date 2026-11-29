@@ -42,6 +42,10 @@ const CANARY_SECRETS = [
   'CanaryOrgAuthor_9922',
   'canary-organizer-9922@secret-corp.example',
   'CANARY_CLEANER_CONFIDENTIAL_6655',
+  'CanaryCorp_WiFi',
+  'CanaryWifiPass_9944_Secret',
+  'CANARY_QR_TOKEN_9944',
+  'CanaryDiagPass_9944_UltraSecret!',
 ]
 
 interface RecordedRequest {
@@ -170,7 +174,7 @@ async function setupAdSandbox(page: Page) {
   }
 }
 
-test('proves zero input data leakage across all 9 tools even when AdSense and GA4 scripts are enabled', async ({
+test('proves zero input data leakage across all 10 tools even when AdSense and GA4 scripts are enabled', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -348,6 +352,49 @@ test('proves zero input data leakage across all 9 tools even when AdSense and GA
   const cleanerOut = await page.locator('#text-cleaner-output').inputValue()
   expect(cleanerOut).toContain('大阪 CANARY_CLEANER_CONFIDENTIAL_6655 (株)テスト')
   await sandbox.snapshotDataLayer('/tools/text-cleaner/')
+
+  // 10. Offline QR & Password（Wi-Fi鍵・非公開ステージングURL・診断パスワードの非漏洩＆ストレージ非残留検証）
+  await page.goto('/tools/offline-qr-password/', { waitUntil: 'networkidle' })
+  await page.locator('#wifi-ssid-input').fill('CanaryCorp_WiFi;9944')
+  await page
+    .locator('#wifi-password-input')
+    .fill('CanaryWifiPass_9944_Secret:Key')
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+
+  await page
+    .getByRole('group', { name: 'QRコードの種類' })
+    .getByRole('button', { name: 'URL・テキスト' })
+    .click()
+  await page
+    .locator('#qr-text-input')
+    .fill(
+      'https://staging-canary-9944.secret-corp.invalid/auth?token=CANARY_QR_TOKEN_9944'
+    )
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+
+  await page
+    .getByRole('tablist', { name: '機能モード切替' })
+    .getByRole('tab', { name: 'パスワード生成・診断' })
+    .click()
+  await page
+    .locator('#pw-target-input')
+    .fill('CanaryDiagPass_9944_UltraSecret!')
+  await page.getByRole('button', { name: 'スマホ読取QR' }).click()
+  await expect(page.getByTestId('pw-transfer-qr-box')).toBeVisible()
+
+  const qrStorageLeakCheck = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(qrStorageLeakCheck).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
+  await sandbox.snapshotDataLayer('/tools/offline-qr-password/')
 
   // 検証1: AdSense と GA4 の外部リクエスト試行が実際に発生・捕捉されていること
   expect(
