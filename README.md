@@ -26,6 +26,7 @@
 | **AI出力（Markdown・表）➔ Word / Excel / Slack 整形** | `/tools/ai-markdown-formatter/` | 書式付きHTMLコピー、複数Markdown表のExcel用TSV/BOM付CSV抽出、Slack mrkdwn・平文整形 |
 | **`.env` / JSON / YAML / ログ 秘匿値サニタイズ＆変換** | `/tools/config-sanitizer/` | APIキー・DBパスワード・秘密鍵・K8s Secretの非破壊マスク、`.env.example`生成、`.env`⇔JSON⇔YAML相互変換 |
 | **不可視文字・機種依存文字・全角半角クレンザー＆文字数検査** | `/tools/text-cleaner/` | ゼロ幅スペース・Bidi制御文字・康煕部首・CP932機種依存文字のX線検査と安全整形、書記素文字数・Shift_JIS/UTF-8バイト数算出 |
+| **オフラインQRコード作成（Wi-Fi・URL）＆パスワード生成・強度診断** | `/tools/offline-qr-password/` | 社内・来客Wi-Fi（特殊文字エスケープ・掲示カード出力）や限定URLのSVG/PNG QR作成、CSPRNGパスワード生成とNIST基準エントロピー診断 |
 
 ---
 
