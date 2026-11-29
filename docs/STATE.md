@@ -2,8 +2,8 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-11-27
-- **運用フェーズ**: `Phase 2 公開準備進行・Wave 2 全4ツール dev統合完了（計8ツール／temotobox.com は 2026-12-07 取得予定）`
+- **最終更新日**: 2026-11-29
+- **運用フェーズ**: `Phase 2 公開準備進行・Wave 3 第1弾完了（計9ツール dev統合中／temotobox.com は 2026-12-07 取得予定）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
@@ -14,7 +14,7 @@
 
 ---
 
-## 1. 実装済みコンテンツ（公開中8ツール ＋ 法務4ページ）
+## 1. 実装済みコンテンツ（公開中9ツール ＋ 法務4ページ）
 
 | 種別 | URLパス | 状態 | 概要 |
 | :--- | :--- | :---: | :--- |
@@ -27,6 +27,7 @@
 | Tool 6 | `/tools/pdf-organizer/` | 実装済み (2026-11-27) | PDF 完全ローカル結合・範囲分割（ZIP一括出力）・90度回転・白紙挿入・A4縦統一＆ページ単位注釈/XMP/不要構造除去＋再スキャン証明 |
 | Tool 7 | `/tools/ai-markdown-formatter/` | 実装済み (2026-11-22) | AI出力（Markdown・表）➔ Word書式付きHTML・Excel用TSV/BOM付CSV・Slack mrkdwn・平文整形（外部画像遮断・数式インジェクション防御付き） |
 | Tool 8 | `/tools/config-sanitizer/` | 実装済み (2026-11-22) | `.env`・JSON/JSONC・マルチドキュメントYAML（K8s Secret含む）・JSONLログの非破壊秘匿値マスク＆`.env.example`生成・相互変換 |
+| Tool 9 | `/tools/text-cleaner/` | 実装済み (2026-11-29) | 不可視文字（ZWSP/BOM/Bidi/Unicode Tags）・PDF由来康煕部首・CP932機種依存文字X線検査＆用途別安全整形・書記素/Shift_JIS/UTF-8文字数計測（#34 Wave 3 優先①） |
 | 法務ページ | `/privacy/` | 更新済み (2026-11-23) | プライバシーポリシー・電気通信事業法 外部送信規律公表・CMP記載（入力データ送信ゼロ＋GA4/AdSense分離明記） |
 | 法務ページ | `/terms/` | 更新済み (2026-11-22) | 利用規約・免責事項（設定ファイル・ログ秘匿化の免責＆露出キー無効化案内を追記・H1フレーズ制御適用） |
 | 法務ページ | `/about/` | 刷新済み (2026-11-23) | 入力データ非送信設計・DevTools検証手順（GA4/AdSense通信と入力処理の分離検証手順へ統一・L-14） |
@@ -46,11 +47,12 @@
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — ブランド名 `TemotoBox`・取得対象ドメイン **`temotobox.com`**（すべて小文字・ADR-004）で確定。**他個人開発ドメインとの更新時期統一のため `2026-12-07` に Cloudflare Registrar で購入・接続予定（Issue #32 人間コメント合意済み・`2026-12-07` まで催促リマインド停止）**
   - Issue #33 `[AI] Wave 2（第2弾4ツール）の実装` (`owner:ai`, `status:done`, **4/4 `dev` マージ＆クローズ完了**)
   - Issue #57 `[AI] PIIマスカーの検出率ベンチマーク・往復property test・検出漏れ注意表示` (`owner:ai`, `status:done`, クローズ済み)
-  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, `Size L × 4本`, 競合分析を踏まえ機密実務特化の `text-cleaner`・`offline-qr-password`・`jp-business-days`・`regex-tester-jp` を順次実装予定)
+  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **1/4完了**: `/tools/text-cleaner/` 実装済み、残3本 `offline-qr-password`・`jp-business-days`・`regex-tester-jp` を順次実装予定)
 - **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 合意スケジュール: `2026-12-07` ドメイン公開・12月中旬申請)**:
   - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`2026-12-07` の `temotobox.com` 疎通後に1本目から公開予定、12/07までリマインド停止)
 - **その他 AI運用・品質強化バックログ**:
-  - 対応完了・レビュー提出: Issue #79（LLM料金シミュレーターへの性能ベンチマーク散布図・棒グラフ統合）、#78（LLM 4社料金＆12/1 Gemini 4 Argon 改定予定の一次ソース再検証）、#55（PRテンプレート・AI自己受け入れテスト・`ready-pr` 本文ゲート導入）、#56（ルール肥大化対策クローズ完了）
+  - 対応完了・クローズ済み: Issue #79（PR #81 で完了クローズ）、#55（PR #81 で完了クローズ）、#56（ルール肥大化対策クローズ完了）
+  - 監視継続中（12/1 切替後クローズ予定）: Issue #78（PR #81 で `PRICING_LAST_VERIFIED = '2026-11-27'` 更新済み。11/30 導入価格期限の事前警告重複抑止のため 12/1 まで維持）
   - 残バックログ: Issue #75（保護ファイル `.github/workflows/` 自動起票ワークフロー2本の信頼境界・重複抑止統一と `found-by:ai` 自動付与）、#59（問い合わせ導線・リポジトリ公開方針整理・モジュール/E2E分割・古いブランチ整理）
 - **Milestone 4 (`M3: Growth PDCA, EN Expansion & 100 JPY/mo`, 期限 2027-02-20)**: 収益化・英語展開・週次PDCA目標。
 
@@ -58,5 +60,5 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **公開前メンテナンス・品質衛生の仕上げ（Issue #75 / #59 / Wave 3 第1弾 #34）**: `2026-12-07` の本番ドメイン取得日に向け、保護対象ワークフロー改善（#75・人間承認スライス）、公開リポジトリ衛生・巨大ファイル分割（#59）、および Wave 3 優先① `text-cleaner`（#34）を推進する（※ Issue #32・#66 は `2026-12-07` ドメイン購入予定合意済みのため期日前のリマインド不要）。
-2. **`2026-12-07` ドメイン取得・本番リリース ＆ 記事公開（#32 Track A ＋ #66 ＋ #68）**: 12/7 の `temotobox.com`（小文字）購入に合わせ、最新8ツール統合済み `dev ➔ main` リリースPR作成、GSC/GA4登録、および Zenn/Qiita/X 技術記事公開（#66）を実施する。
+1. **Wave 3 残ツール（#34 優先② `offline-qr-password`）・品質衛生（#59）・保護ファイル承認バッチ（#75）**: `2026-12-07` の本番ドメイン取得日に向け、Wave 3 優先② `offline-qr-password`（#34）、公開リポジトリ衛生・巨大ファイル分割（#59）、および保護対象ワークフロー改善（#75・人間承認スライス）を推進する（※ Issue #32・#66 は `2026-12-07` ドメイン購入予定合意済みのため期日前のリマインド不要）。
+2. **`2026-12-07` ドメイン取得・本番リリース ＆ 記事公開（#32 Track A ＋ #66 ＋ #68）**: 12/7 の `temotobox.com`（小文字）購入に合わせ、最新ツール統合済み `dev ➔ main` リリースPR作成、GSC/GA4登録、および Zenn/Qiita/X 技術記事公開（#66）を実施する。

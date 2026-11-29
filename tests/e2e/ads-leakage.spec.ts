@@ -41,6 +41,7 @@ const CANARY_SECRETS = [
   'CANARY_ORGANIZER_SECRET_9922',
   'CanaryOrgAuthor_9922',
   'canary-organizer-9922@secret-corp.example',
+  'CANARY_CLEANER_CONFIDENTIAL_6655',
 ]
 
 interface RecordedRequest {
@@ -169,7 +170,7 @@ async function setupAdSandbox(page: Page) {
   }
 }
 
-test('proves zero input data leakage across all 8 tools even when AdSense and GA4 scripts are enabled', async ({
+test('proves zero input data leakage across all 9 tools even when AdSense and GA4 scripts are enabled', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -334,6 +335,19 @@ test('proves zero input data leakage across all 8 tools even when AdSense and GA
   await expect(page.getByTestId('organizer-output-result')).toBeVisible({ timeout: 20000 })
   await expect(page.getByTestId('organizer-after-risk-count')).toContainText('0 件')
   await sandbox.snapshotDataLayer('/tools/pdf-organizer/')
+
+  // 9. Text Cleaner
+  await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
+  await page
+    .locator('#text-cleaner-input')
+    .fill('\u2F24阪 CANARY_CLEANER_CONFIDENTIAL_6655\u200B \u3231テスト')
+  await page
+    .getByRole('group', { name: '用途プリセット' })
+    .getByRole('button', { name: 'フォーム・CSV提出' })
+    .click()
+  const cleanerOut = await page.locator('#text-cleaner-output').inputValue()
+  expect(cleanerOut).toContain('大阪 CANARY_CLEANER_CONFIDENTIAL_6655 (株)テスト')
+  await sandbox.snapshotDataLayer('/tools/text-cleaner/')
 
   // 検証1: AdSense と GA4 の外部リクエスト試行が実際に発生・捕捉されていること
   expect(
