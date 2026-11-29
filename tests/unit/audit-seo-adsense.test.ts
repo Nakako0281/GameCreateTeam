@@ -1,6 +1,11 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  JS_BUNDLE_BUDGETS,
   findUnqualifiedZeroSendClaims,
+  validateJsBundleBudget,
   validateRobotsAndCanonical,
 } from '../../scripts/audit-seo-adsense.mjs'
 
@@ -80,5 +85,62 @@ describe('audit-seo-adsense zero-send claim accuracy (Issue #53 / L-14)', () => 
     expect(bad.some((e) => e.includes('gamecreateteam.pages.dev'))).toBe(true)
     expect(bad.some((e) => e.includes('example.com'))).toBe(true)
     expect(bad.some((e) => e.includes('preview.workers.dev'))).toBe(true)
+  })
+
+  it('enforces JS bundle size budgets for standard chunks, PDF chunks, and total standard JS (Issue #59)', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'temotobox-budget-'))
+    try {
+      const astroDir = path.join(tmpRoot, '_astro')
+      fs.mkdirSync(astroDir, { recursive: true })
+
+      fs.writeFileSync(path.join(astroDir, 'app.abc.js'), Buffer.alloc(100 * 1024))
+      fs.writeFileSync(path.join(astroDir, 'pdf.xyz.js'), Buffer.alloc(450 * 1024))
+      fs.writeFileSync(
+        path.join(astroDir, 'pdf-rasterizer.client.123.js'),
+        Buffer.alloc(450 * 1024)
+      )
+
+      const ok = validateJsBundleBudget(tmpRoot, JS_BUNDLE_BUDGETS)
+      expect(ok.errors).toEqual([])
+      expect(ok.stats.chunkCount).toBe(3)
+      expect(ok.stats.totalStandardJsKb).toBe(100)
+
+      // 通常チャンク上限超過
+      fs.writeFileSync(path.join(astroDir, 'huge.abc.js'), Buffer.alloc(230 * 1024))
+      const overChunk = validateJsBundleBudget(tmpRoot, JS_BUNDLE_BUDGETS)
+      expect(
+        overChunk.errors.some(
+          (e) => e.includes('[BundleBudget]') && e.includes('huge.abc.js')
+        )
+      ).toBe(true)
+      fs.rmSync(path.join(astroDir, 'huge.abc.js'))
+
+      // PDFチャンク上限超過
+      fs.writeFileSync(path.join(astroDir, 'pdf.xyz.js'), Buffer.alloc(610 * 1024))
+      const overPdf = validateJsBundleBudget(tmpRoot, JS_BUNDLE_BUDGETS)
+      expect(
+        overPdf.errors.some(
+          (e) => e.includes('[BundleBudget]') && e.includes('pdf.xyz.js')
+        )
+      ).toBe(true)
+      fs.writeFileSync(path.join(astroDir, 'pdf.xyz.js'), Buffer.alloc(450 * 1024))
+
+      // 通常チャンク合計上限超過
+      for (let i = 0; i < 5; i++) {
+        fs.writeFileSync(
+          path.join(astroDir, `mod${i}.js`),
+          Buffer.alloc(180 * 1024)
+        )
+      }
+      const overTotal = validateJsBundleBudget(tmpRoot, JS_BUNDLE_BUDGETS)
+      expect(
+        overTotal.errors.some(
+          (e) =>
+            e.includes('[BundleBudget]') && e.includes('Total standard JS')
+        )
+      ).toBe(true)
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
   })
 })
