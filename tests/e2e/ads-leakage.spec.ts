@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
 const EXPECTED_ADSENSE_CLIENT = 'ca-pub-0000000000000000'
 const EXPECTED_GA_ID = 'G-TEMOTOBOXTEST'
@@ -19,7 +20,6 @@ const CANARY_SECRETS = [
   '株式会社カナリア機密工業',
   '機密太郎',
   '090-9911-2233',
-  'CANARY_LLM_PROMPT_CONFIDENTIAL_7744',
   'hanako@example.co.jp',
   'ichiro@example.co.jp',
   'misaki@example.co.jp',
@@ -32,6 +32,20 @@ const CANARY_SECRETS = [
   'MIIEvQIBADANBgkqhkiG9w0',
   'SUPER_SECRET_CANARY_KEY',
   'canary_secret_token_8822991100',
+  'CANARY_PDF_SECRET_CONFIDENTIAL_8811',
+  'canary-pdf-8811@secret-corp.example',
+  '090-8811-2233',
+  'sk-proj-canarypdf88112233445566',
+  'CanaryPdfAuthor_8811',
+  'CANARY_ORGANIZER_SECRET_9922',
+  'CanaryOrgAuthor_9922',
+  'canary-organizer-9922@secret-corp.example',
+  'CANARY_CLEANER_CONFIDENTIAL_6655',
+  'CanaryCorp_WiFi',
+  'CanaryWifiPass_9944_Secret',
+  'CANARY_QR_TOKEN_9944',
+  'CanaryDiagPass_9944_UltraSecret!',
+  'CanarySecret_Holiday_7766',
 ]
 
 interface RecordedRequest {
@@ -160,7 +174,7 @@ async function setupAdSandbox(page: Page) {
   }
 }
 
-test('proves zero input data leakage across all 6 tools even when AdSense and GA4 scripts are enabled', async ({
+test('proves zero input data leakage across all 10 tools even when AdSense and GA4 scripts are enabled', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -195,16 +209,7 @@ test('proves zero input data leakage across all 6 tools even when AdSense and GA
   expect(piiMasked).not.toContain('canary-pii-9911@secret-corp.example')
   await sandbox.snapshotDataLayer('/tools/ai-pii-masker/')
 
-  // 2. LLM Cost Calculator
-  await page.goto('/tools/llm-cost-calculator/', { waitUntil: 'networkidle' })
-  await page
-    .locator('#llm-prompt-input')
-    .fill('CANARY_LLM_PROMPT_CONFIDENTIAL_7744 システム要件定義プロンプト検証')
-  const tokensText = await page.getByTestId('effective-input-tokens').textContent()
-  expect(Number((tokensText || '0').replace(/,/g, ''))).toBeGreaterThan(10)
-  await sandbox.snapshotDataLayer('/tools/llm-cost-calculator/')
-
-  // 3. CSV Encoding Fixer
+  // 2. CSV Encoding Fixer
   await page.goto('/tools/csv-encoding-fixer/', { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Shift-JIS サンプルCSVを試す' }).click()
   await expect(page.getByText('佐藤 花子')).toBeVisible()
@@ -252,6 +257,160 @@ test('proves zero input data leakage across all 6 tools even when AdSense and GA
   await outputFormatGroup.getByRole('button', { name: 'YAML' }).click()
   await outputFormatGroup.getByRole('button', { name: 'JSON' }).click()
   await sandbox.snapshotDataLayer('/tools/config-sanitizer/')
+
+  // 7. PDF Redactor（カナリア文字列＋Authorメタデータ入りPDFを実アップロードして墨消し・再検査）
+  const canaryPdfDoc = await PDFDocument.create()
+  canaryPdfDoc.setTitle('CANARY_PDF_SECRET_CONFIDENTIAL_8811')
+  canaryPdfDoc.setAuthor('CanaryPdfAuthor_8811')
+  const pdfFont = await canaryPdfDoc.embedFont(StandardFonts.Helvetica)
+  const pdfPage = canaryPdfDoc.addPage([595, 842])
+  pdfPage.drawText(
+    'Email: canary-pdf-8811@secret-corp.example Tel: 090-8811-2233 Key: sk-proj-canarypdf88112233445566',
+    { x: 40, y: 740, size: 11, font: pdfFont, color: rgb(0, 0, 0) }
+  )
+  const canaryPdfBytes = await canaryPdfDoc.save()
+
+  await page.goto('/tools/pdf-redactor/', { waitUntil: 'networkidle' })
+  await page.getByTestId('pdf-file-input').setInputFiles({
+    name: 'CANARY_PDF_SECRET_CONFIDENTIAL_8811.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(canaryPdfBytes),
+  })
+  await expect(page.getByTestId('pdf-before-summary')).toBeVisible()
+  await page.getByRole('button', { name: /PII候補を一括黒塗り/ }).click()
+  await page.getByTestId('generate-redacted-pdf-btn').click()
+  await expect(page.getByTestId('pdf-redacted-result')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByTestId('pdf-after-text-chars')).toContainText('0 文字')
+  await expect(page.getByTestId('pdf-after-metadata-count')).toContainText('0 件')
+  await sandbox.snapshotDataLayer('/tools/pdf-redactor/')
+
+  // 8. PDF Organizer（カナリア入り2ファイルをアップロードし、結合・分割ZIP・匿名ファイル名で漏洩ゼロ検証）
+  const orgPdf1 = await PDFDocument.create()
+  orgPdf1.setTitle('CANARY_ORGANIZER_SECRET_9922')
+  orgPdf1.setAuthor('CanaryOrgAuthor_9922')
+  const orgFont1 = await orgPdf1.embedFont(StandardFonts.Helvetica)
+  const orgPage1 = orgPdf1.addPage([595, 842])
+  orgPage1.drawText('Secret Contact: canary-organizer-9922@secret-corp.example', {
+    x: 40,
+    y: 740,
+    size: 11,
+    font: orgFont1,
+    color: rgb(0, 0, 0),
+  })
+  const orgPdf1Bytes = await orgPdf1.save()
+
+  const orgPdf2 = await PDFDocument.create()
+  orgPdf2.setTitle('CANARY_ORGANIZER_APPENDIX_9922')
+  const orgFont2 = await orgPdf2.embedFont(StandardFonts.Helvetica)
+  const orgPage2 = orgPdf2.addPage([842, 595])
+  orgPage2.drawText('Appendix: CANARY_ORGANIZER_SECRET_9922', {
+    x: 40,
+    y: 440,
+    size: 11,
+    font: orgFont2,
+    color: rgb(0, 0, 0),
+  })
+  const orgPdf2Bytes = await orgPdf2.save()
+
+  await page.goto('/tools/pdf-organizer/', { waitUntil: 'networkidle' })
+  await page.getByTestId('organizer-file-input').setInputFiles([
+    {
+      name: 'CANARY_ORGANIZER_SECRET_9922_1.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(orgPdf1Bytes),
+    },
+    {
+      name: 'CANARY_ORGANIZER_SECRET_9922_2.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(orgPdf2Bytes),
+    },
+  ])
+  await expect(page.getByTestId('organizer-before-summary')).toBeVisible()
+  await page.getByTestId('generate-organized-pdf-btn').click()
+  await expect(page.getByTestId('organizer-output-result')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByTestId('organizer-after-risk-count')).toContainText('0 件')
+  await sandbox.snapshotDataLayer('/tools/pdf-organizer/')
+
+  // 9. Text Cleaner
+  await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
+  await page
+    .locator('#text-cleaner-input')
+    .fill('\u2F24阪 CANARY_CLEANER_CONFIDENTIAL_6655\u200B \u3231テスト')
+  await page
+    .getByRole('group', { name: '用途プリセット' })
+    .getByRole('button', { name: 'フォーム・CSV提出' })
+    .click()
+  const cleanerOut = await page.locator('#text-cleaner-output').inputValue()
+  expect(cleanerOut).toContain('大阪 CANARY_CLEANER_CONFIDENTIAL_6655 (株)テスト')
+  await sandbox.snapshotDataLayer('/tools/text-cleaner/')
+
+  // 10. Offline QR & Password（Wi-Fi鍵・非公開ステージングURL・診断パスワードの非漏洩＆ストレージ非残留検証）
+  await page.goto('/tools/offline-qr-password/', { waitUntil: 'networkidle' })
+  await page.locator('#wifi-ssid-input').fill('CanaryCorp_WiFi;9944')
+  await page
+    .locator('#wifi-password-input')
+    .fill('CanaryWifiPass_9944_Secret:Key')
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+
+  await page
+    .getByRole('group', { name: 'QRコードの種類' })
+    .getByRole('button', { name: 'URL・テキスト' })
+    .click()
+  await page
+    .locator('#qr-text-input')
+    .fill(
+      'https://staging-canary-9944.secret-corp.invalid/auth?token=CANARY_QR_TOKEN_9944'
+    )
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+
+  await page
+    .getByRole('tablist', { name: '機能モード切替' })
+    .getByRole('tab', { name: 'パスワード生成・診断' })
+    .click()
+  await page
+    .locator('#pw-target-input')
+    .fill('CanaryDiagPass_9944_UltraSecret!')
+  await page.getByRole('button', { name: 'スマホ読取QR' }).click()
+  await expect(page.getByTestId('pw-transfer-qr-box')).toBeVisible()
+
+  const qrStorageLeakCheck = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(qrStorageLeakCheck).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
+  await sandbox.snapshotDataLayer('/tools/offline-qr-password/')
+
+  // 11. JP Business Days（独自休業日メモの非漏洩＆ストレージ非汚染検証）
+  await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+  await page.getByTestId('custom-rules-summary').click()
+  await page
+    .locator('#custom-holidays-input')
+    .fill('2026-12-10 CanarySecret_Holiday_7766')
+  await page.getByRole('button', { name: '連休サンプルを試す' }).click()
+  await expect(page.getByTestId('offset-target-date')).toContainText(
+    '2026年9月30日（水）'
+  )
+
+  const bizStorageLeakCheck = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(bizStorageLeakCheck).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
+  await sandbox.snapshotDataLayer('/tools/jp-business-days/')
 
   // 検証1: AdSense と GA4 の外部リクエスト試行が実際に発生・捕捉されていること
   expect(

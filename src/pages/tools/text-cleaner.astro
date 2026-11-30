@@ -1,0 +1,123 @@
+---
+import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
+import TextCleaner from '../../components/tools/TextCleaner'
+import { getToolBySlug } from '../../data/tools'
+
+const tool = getToolBySlug('text-cleaner')
+const seoTitle =
+  '不可視文字・機種依存文字チェック＆変換｜ゼロ幅・康煕部首・文字数 | TemotoBox'
+const seoDescription =
+  'ゼロ幅スペース等の不可視文字、PDFコピペで混入する康煕部首、丸数字や旧字体などの機種依存文字（Shift_JIS外）を色分け検出し一括変換。全角半角・ハイフン統一や書記素文字数・バイト数確認も入力データ送信ゼロでブラウザ完結します。'
+
+const faqs: FaqItem[] = [
+  {
+    question:
+      'PDFからコピーした漢字（「大」「山」「月」など）がWebフォームで「使用できない文字」と弾かれるのはなぜですか？',
+    answer:
+      'PDF内部のフォント文字コード変換テーブル（ToUnicode CMap）の実装仕様により、見た目は通常の漢字と同じでも「康煕部首（U+2F00〜U+2FD5）」や「CJK部首補助（U+2E80〜U+2EFF）」という別コードポイントとしてクリップボードへ貼り付くことがあるためです。本ツールはこれらの部首コードを自動検出し、通常のJIS漢字へ一括修復します。',
+  },
+  {
+    question:
+      'ゼロ幅スペース（U+200B）や双方向制御文字（Bidi）が混ざるとどんな不具合が起きますか？',
+    answer:
+      'ゼロ幅スペースやノーブレークスペース（NBSP）が混入すると、人間には正常な文章に見えてもデータベース検索が一致しなくなったり、文字数制限・プログラム構文・URLが破損したりします。またBidi制御文字（RLO等）やUnicode Tagsは表示順偽装やAIプロンプトへの隠し命令混入の原因になるため、X線検査パネルで位置を特定して安全に除去できます。',
+  },
+  {
+    question:
+      '取引先氏名の「髙（はしごだか）」「﨑（たつさき）」や丸数字「①」が勝手に書き換わりませんか？',
+    answer:
+      '初期選択の「フォーム・CSV提出」プリセットでも、取引先氏名の異体字（「髙」「﨑」等）と異体字セレクタは既定で保護され、専用の変換チェックボックスをオンにした場合のみ新字体へ変換します。丸数字や全角半角も含めて見た目を一切変えず、不可視文字・特殊空白・康煕部首・Mac分離濁点のみを安全除去したい場合は「不可視・部首のみ」プリセットへワンクリックで切り替えられます。',
+  },
+  {
+    question:
+      '「見た目文字数」とUTF-8・Shift_JISバイト数が異なるのはなぜですか？入力テキストは送信されませんか？',
+    answer:
+      'JavaScriptの文字列長（UTF-16コード単位）ではサロゲートペア漢字が2文字と数えられ、異体字セレクタ（IVS）や結合絵文字は見た目1文字でも複数のコードポイントから構成されます。本ツールはIntl.Segmenterによる書記素単位とCP932バイト数をブラウザメモリ内だけで同時算出し、入力テキストを外部サーバーへ送信することはありません。',
+  },
+]
+---
+
+<ToolLayout
+  tool={tool}
+  seoTitle={seoTitle}
+  seoDescription={seoDescription}
+  featureList={[
+    'ゼロ幅スペース・BOM・NBSP・Trojan Source双方向制御文字・Unicode TagsのX線可視化と除去',
+    'PDFコピペ由来の康煕部首・CJK部首補助およびMac NFD結合濁点の自動修復',
+    'CP932区点判定によるShift_JIS不可文字・機種依存文字（丸数字・合略字・元号・単位）の検出と安全展開',
+    '書記素クラスタ文字数・コードポイント数・UTF-16・UTF-8・Shift_JISバイト数の同時計測',
+  ]}
+  faqs={faqs}
+>
+  <TextCleaner slot="tool" client:load />
+
+  <div slot="guide" class="space-y-4 text-sm leading-relaxed text-slate-700">
+    <section>
+      <h2 class="text-lg font-bold text-slate-900">
+        見た目は同じなのにエラーになる「隠れ汚染文字」を1画面で検疫する理由
+      </h2>
+      <p class="mt-2.5">
+        請求書PDFから取引先名や住所をコピーして基幹システムへ貼り付けたとき、あるいは生成AIの出力やWebページ上のドキュメントをCSVや銀行振込・行政フォームへ投入しようとしたとき、「目視では一字一句正しいのに登録エラーになる」「100文字以内のはずなのに文字数オーバーで弾かれる」といった現象が頻発します。原因の多くは、肉眼では通常の漢字や空白と見分けがつかない
+        <strong>康煕部首（U+2F00〜U+2FD5）</strong>、<strong>ゼロ幅スペース（U+200B）</strong>、<strong>ノーブレークスペース（U+00A0）</strong>、<strong>Windows-31J（CP932）拡張の機種依存文字</strong>、そして長音符やマイナス記号など複数種類の横棒が混在するハイフン揺れにあります。
+      </p>
+      <p class="mt-2.5">
+        本ツールは単なる文字数カウンタではなく、入力された文章をブラウザのメモリ内だけでコードポイント単位に分解し、問題のある文字をコードポイントバッジ付きで透視（X線検査）した上で、用途に応じた安全なプリセットで一括浄化するテキスト検疫ワークベンチです。顧客の氏名や取引先の案件文章を含む場合でも、入力テキストを外部サーバーへ送信せず手元で完結できるほか、氏名の仮名化・復元まで必要な場合は
+        <a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">AI入力前 PIIマスカー</a>
+        と併用できます。
+      </p>
+    </section>
+
+    <details class="group rounded-xl border border-slate-200 bg-slate-50/50">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-base font-bold text-slate-900">
+        <span>安易な Unicode 正規化（NFKC）が実務文書を壊す罠と本ツールの安全設計</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="space-y-3 border-t border-slate-200 px-4 py-4">
+        <p>
+          全角半角の統一や丸数字の変換をプログラムの標準関数 <code>String.prototype.normalize('NFKC')</code> だけで一括処理すると、日本語の業務文書では重大な数値改ざんや表記崩壊が起きます。本ツールでは全体一括の NFKC を使わず、ルールを独立制御しています。
+        </p>
+        <ul class="list-disc space-y-2 pl-5">
+          <li>
+            <strong>上付き文字と丸数字の数値連結事故の防止:</strong> 機械的な NFKC では面積表記の <code>10²</code> や <code>m³</code> が「102」「m3」に化け、さらに条番号や金額の直後にある丸数字「第1条①」が「第1条1」へと裸の数字に展開されて隣接数字と融合します。本ツールでは上付き数値の無断変換を避け、丸数字は <code>(1)</code> や <code>[1]</code> のように区切り付きで安全に展開するほか、NFKC が素通りさせる黒丸数字（U+2776〜U+277F 等）も個別変換します。
+          </li>
+          <li>
+            <strong>カタカナ長音符と全角記号・段落字下げの保護:</strong> <code>（カッコ）</code> や段落頭の全角スペース、さらに「サーバー」に含まれる長音符（U+30FC）を破壊せずに、英数字と半角カナ（濁点・半濁点の結合を含む）および電話番号などに紛れた長音符・全角マイナス（U+2212）やダッシュ記号（U+2012〜U+2015）だけを文脈判定で半角ハイフンへ統一します。
+          </li>
+          <li>
+            <strong>Mac NFD濁点分離と波ダッシュ（U+301C / U+FF5E）の明示制御:</strong> Mac 環境のファイル名やPDFからコピーした際に「か」と結合濁点（U+3099）へ分離した文字は安全に合成し、OS間で文字化けの引き金になりやすい波ダッシュも用途（Unicode環境またはWindows/CP932環境）に合わせて統一できます。
+          </li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="group rounded-xl border border-slate-200 bg-slate-50/50">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-base font-bold text-slate-900">
+        <span>文字数・CP932バイト数・プロンプト隠し文字対策と業務上の注意点</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="space-y-3 border-t border-slate-200 px-4 py-4">
+        <ul class="list-disc space-y-2 pl-5">
+          <li>
+            <strong>書記素・コードポイント・UTF-16・Shift_JIS（CP932）の違い:</strong> Webフォームやデータベース、全銀フォーマットなどの基幹システムでは「1文字」や「バイト上限」の数え方が異なります。さらに丸数字やはしごだか（U+9AD9）は Windows の CP932 では表現できるため単純なエンコード往復チェックをすり抜けてしまいますが、厳格な JIS X 0208 準拠システムではエラー要因となります。CSVファイル全体の文字コード変換・列マスクは
+            <a href="/tools/csv-encoding-fixer/" class="font-semibold text-sky-700 underline">CSV文字化け修復</a>
+            、Markdown表やAI出力の書式変換は
+            <a href="/tools/ai-markdown-formatter/" class="font-semibold text-sky-700 underline">AI Markdown整形</a>
+            、`.env` や JSON・YAML 設定ファイル内のAPIキー秘匿化は
+            <a href="/tools/config-sanitizer/" class="font-semibold text-sky-700 underline">.env・JSON・YAML秘匿化</a>
+            と目的に応じて使い分けられます。
+          </li>
+          <li>
+            <strong>Trojan Source（双方向制御文字）と隠しタグの検査:</strong> テキスト中に Bidi 制御文字（U+202A〜U+202E、U+2066〜U+2069）や Unicode Tags（U+E0000〜U+E007F）、不審な連続異体字セレクタが混入している場合は、画面上の見かけと実際の処理順序・意味が食い違うセキュリティリスクがあります。本ツールではこれらを最優先の警告対象として検出し、ワンクリックで除去できます。
+          </li>
+          <li>
+            <strong>免責事項と提出前確認のお願い:</strong> 官公庁電子申請（e-Gov・e-Tax・登記システム等）や金融機関の全銀規定、各社入稿システムによって許容される文字集合や改行を含む文字数カウント基準は異なります。また、人名・地名の異体字（「髙」や「﨑」、異体字セレクタ IVS 等）を常用字体へ変換すると戸籍・登記・口座名義の正式表記が変わる場合があります。重要な提出前には必ず提出先の文字仕様をご確認の上、変換後の出力テキストを目視で点検してください。
+          </li>
+        </ul>
+      </div>
+    </details>
+  </div>
+</ToolLayout>

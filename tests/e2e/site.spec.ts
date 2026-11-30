@@ -7,11 +7,15 @@ const ALL_ROUTES = [
   '/terms/',
   '/contact/',
   '/tools/ai-pii-masker/',
-  '/tools/llm-cost-calculator/',
   '/tools/csv-encoding-fixer/',
   '/tools/image-exif-cleaner/',
+  '/tools/pdf-redactor/',
+  '/tools/pdf-organizer/',
   '/tools/ai-markdown-formatter/',
   '/tools/config-sanitizer/',
+  '/tools/text-cleaner/',
+  '/tools/offline-qr-password/',
+  '/tools/jp-business-days/',
 ]
 
 function trackRuntimeAndNetwork(page: Page) {
@@ -140,7 +144,7 @@ for (const vp of [
   })
 }
 
-test('proves zero external transmission across interactive execution of all 6 published tools', async ({
+test('proves zero external transmission across interactive execution of all 10 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -177,29 +181,7 @@ test('proves zero external transmission across interactive execution of all 6 pu
   expect(restoredVal).not.toMatch(/\[[A-Z0-9]+_\d+\]/)
   await expect(page.getByTestId('pii-unresolved-warning')).toHaveCount(0)
 
-  // 2. LLM Cost Calculator
-  await page.goto('/tools/llm-cost-calculator/', { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: '英語コードレビュー' }).click()
-  await page.locator('#monthly-requests').fill('5000')
-  await page.getByLabel('Batch API（50%割引・対応モデル）').check()
-  await expect(page.getByText('Batch 50%OFF').first()).toBeVisible()
-  const costTable = page.locator('table')
-  await expect(costTable.getByText('GPT-6.2 Sol', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('Claude Sonnet 5.5', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('Gemini 4 Argon', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('DeepSeek-V4.1-Flash', { exact: true })).toBeVisible()
-
-  const filterGroup = page.getByRole('group', { name: 'プロバイダ絞り込み' })
-  await filterGroup.getByRole('button', { name: 'Google' }).click()
-  await expect(costTable.getByText('Gemini 4 Argon', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('GPT-6.2 Sol', { exact: true })).toHaveCount(0)
-  await filterGroup.getByRole('button', { name: 'すべて' }).click()
-  await expect(costTable.getByText('GPT-6.2 Sol', { exact: true })).toBeVisible()
-
-  const tokensText = await page.getByTestId('effective-input-tokens').textContent()
-  expect(Number((tokensText || '0').replace(/,/g, ''))).toBeGreaterThan(20)
-
-  // 3. CSV Encoding Fixer
+  // 2. CSV Encoding Fixer
   await page.goto('/tools/csv-encoding-fixer/', { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Shift-JIS サンプルCSVを試す' }).click()
   await expect(page.getByTestId('csv-detected-encoding')).toContainText('SJIS')
@@ -297,6 +279,181 @@ test('proves zero external transmission across interactive execution of all 6 pu
   expect(yamlSanitized).not.toContain('---\n---')
   expect(yamlSanitized).not.toContain('YXBpX2tleT1kZW1vX3NlY3JldF92YWx1ZV8yMDI2Cg==')
   expect(yamlSanitized).not.toContain('c2FtcGxlX2s4c190b2tlbl8yMDI2')
+
+  // 7. PDF Redactor
+  await page.goto('/tools/pdf-redactor/', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'サンプル機密PDFを試す' }).click()
+  await expect(page.getByTestId('pdf-before-summary')).toBeVisible()
+  const beforeCharsText = await page.getByTestId('pdf-before-text-chars').textContent()
+  expect(Number((beforeCharsText || '0').replace(/[^0-9]/g, ''))).toBeGreaterThan(100)
+  await expect(page.getByTestId('pdf-before-risk-count')).toContainText('件検出')
+
+  const bulkPiiBtn = page.getByRole('button', { name: /PII候補を一括黒塗り/ })
+  await expect(bulkPiiBtn).toBeVisible()
+  await bulkPiiBtn.click()
+  expect(await page.getByTestId('redaction-box').count()).toBeGreaterThan(0)
+
+  await page.getByTestId('generate-redacted-pdf-btn').click()
+  await expect(page.getByTestId('pdf-redacted-result')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByTestId('pdf-after-text-chars')).toContainText('0 文字')
+  await expect(page.getByTestId('pdf-after-metadata-count')).toContainText('0 件')
+  const downloadHref = await page
+    .getByTestId('download-redacted-pdf')
+    .getAttribute('href')
+  expect(downloadHref).toMatch(/^blob:/)
+
+  // 8. PDF Organizer
+  await page.goto('/tools/pdf-organizer/', { waitUntil: 'networkidle' })
+  await page.getByTestId('load-sample-pdfs-btn').click()
+  await expect(page.getByTestId('organizer-before-summary')).toBeVisible()
+  await expect(page.getByTestId('organizer-before-risk-count')).toContainText('件検出')
+  expect(await page.getByTestId('organizer-page-card').count()).toBe(3)
+
+  await page.getByTestId('generate-organized-pdf-btn').click()
+  await expect(page.getByTestId('organizer-output-result')).toBeVisible({ timeout: 20000 })
+  await expect(page.getByTestId('organizer-after-risk-count')).toContainText('0 件')
+  const mergedHref = await page
+    .getByTestId('download-organized-pdf')
+    .first()
+    .getAttribute('href')
+  expect(mergedHref).toMatch(/^blob:/)
+
+  // 範囲分割モード（2ファイル + ZIP一括保存）の検証
+  await page
+    .getByRole('group', { name: '出力モードの選択' })
+    .getByRole('button', { name: '範囲指定で分割出力' })
+    .click()
+  await page.getByTestId('split-range-input').fill('1-2, 3')
+  await page.getByTestId('generate-organized-pdf-btn').click()
+  await expect(page.getByTestId('download-organized-zip')).toBeVisible({ timeout: 20000 })
+  const zipHref = await page
+    .getByTestId('download-organized-zip')
+    .getAttribute('href')
+  expect(zipHref).toMatch(/^blob:/)
+  expect(await page.getByTestId('download-organized-pdf').count()).toBe(2)
+
+  // 8. Text Cleaner (Issue #89 / L-20)
+  await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'サンプル文を試す' }).click()
+  const xrayPanel = page.getByTestId('cleaner-xray-panel')
+  await expect(xrayPanel).toBeVisible()
+  await expect(xrayPanel).toContainText('[ZWSP U+200B]')
+  await expect(xrayPanel).toContainText('[部首:')
+
+  const cleanerOut = page.locator('#text-cleaner-output')
+  const formCleanVal = await cleanerOut.inputValue()
+  expect(formCleanVal).toContain('(株)サンプル商事')
+  expect(formCleanVal).toContain('株式会社テスト企画')
+  expect(formCleanVal).toContain('令和6年度')
+  expect(formCleanVal).toContain('第(1)四半期')
+  expect(formCleanVal).toContain('0120-345-678')
+  expect(formCleanVal).toContain('150mm')
+  expect(formCleanVal).toContain('山田太郎様')
+  expect(formCleanVal).toContain('髙橋様')
+
+  const changeList = page.getByTestId('cleaner-change-list')
+  await expect(changeList).toBeVisible()
+  await expect(changeList).toContainText('変更内訳:')
+  await expect(changeList).toContainText('(株)')
+  await expect(changeList).toContainText('保護維持: 人名・旧字異体字')
+
+  const presetGroup = page.getByRole('group', { name: '用途プリセット' })
+  await presetGroup.getByRole('button', { name: '不可視・部首のみ' }).click()
+  const stdCleanVal = await cleanerOut.inputValue()
+  expect(stdCleanVal).toContain('大阪支社の髙橋様')
+  expect(stdCleanVal).toContain('山田太郎様')
+  expect(stdCleanVal).toContain('㈱')
+  await expect(xrayPanel).toContainText('[機種依存:㈱(維持)]')
+
+  await page.getByLabel(/人名・旧字異体字も新字体へ変換/).check()
+  expect(await cleanerOut.inputValue()).toContain('高橋様')
+
+  // 10. Offline QR & Password Studio
+  await page.goto('/tools/offline-qr-password/', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'サンプルを試す' }).click()
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+  await expect(page.getByTestId('wifi-pw-mini-strength')).toContainText('強度:')
+  await page.getByText(/QR詳細設定・格納文字列の確認/).click()
+  await expect(page.getByTestId('qr-encoded-payload')).toHaveValue(
+    'WIFI:T:WPA;S:Temoto_Guest_5G;P:Guest\\:9mK4-p7X2-w8N3;;'
+  )
+
+  const qrTypeGroup = page.getByRole('group', { name: 'QRコードの種類' })
+  await qrTypeGroup.getByRole('button', { name: 'URL・テキスト' }).click()
+  await page.locator('#qr-text-input').fill('javascript:alert(1)')
+  await expect(page.getByTestId('qr-empty-state')).toContainText(
+    '危険なスキーム'
+  )
+  await page
+    .locator('#qr-text-input')
+    .fill('https://temotobox.com/docs/verify?mode=local')
+  await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
+
+  const mainTabs = page.getByRole('tablist', { name: '機能モード切替' })
+  await mainTabs.getByRole('tab', { name: 'パスワード生成・診断' }).click()
+  await expect(page.getByTestId('pw-offline-limit-notice')).toBeVisible()
+  await page.getByRole('button', { name: '弱点診断サンプル' }).click()
+  await expect(page.getByTestId('pw-strength-meter')).toContainText('危険')
+  await expect(page.getByTestId('pw-findings-list')).toContainText('頻出語')
+
+  await page.getByTestId('generate-password-btn').click()
+  const generatedPw = await page.locator('#pw-target-input').inputValue()
+  expect(generatedPw.length).toBe(18)
+  await expect(page.getByTestId('pw-nist-badge')).toContainText(
+    'NIST SP 800-63B-4 単体認証推奨基準'
+  )
+  await page.getByTestId('apply-pw-to-wifi-btn').click()
+  await expect(page.locator('#wifi-password-input')).toHaveValue(generatedPw)
+
+  // 11. Japanese Business Days & Wareki Simulator
+  await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('offset-result-card')).toBeVisible()
+  await expect(page.getByTestId('monthly-visual-calendar')).toBeVisible()
+
+  await page.getByRole('button', { name: '連休サンプルを試す' }).click()
+  await expect(page.getByTestId('offset-target-date')).toContainText(
+    '2026年9月30日（水）'
+  )
+  const skippedList = page.getByTestId('skipped-holidays-list')
+  await expect(skippedList).toContainText('敬老の日')
+  await expect(skippedList).toContainText('国民の休日')
+  await expect(skippedList).toContainText('秋分の日')
+  await expect(
+    await page.getByTestId('download-schedule-csv').getAttribute('href')
+  ).toMatch(/^blob:/)
+
+  const bizTabs = page.getByRole('tablist', { name: '計算モード切替' })
+  await bizTabs.getByRole('tab', { name: '期間の日数' }).click()
+  await expect(page.getByTestId('range-business-days')).toContainText('19')
+  await expect(page.getByTestId('range-working-hours')).toContainText('152')
+
+  await bizTabs.getByRole('tab', { name: '支払期日・和暦' }).click()
+  await expect(page.getByTestId('payment-adjusted-date')).toContainText(
+    '2026年12月31日（木）'
+  )
+  await expect(page.getByTestId('bank-yearend-notice')).toBeVisible()
+  await page
+    .getByRole('button', { name: /銀行休業日（12\/31〜1\/3）/ })
+    .click()
+  await expect(page.getByTestId('payment-adjusted-date')).toContainText(
+    '2026年12月30日（水）'
+  )
+
+  await page.locator('#payment-tx-date').fill('2028-08-15')
+  await expect(page.getByTestId('estimated-equinox-badge')).toBeVisible()
+
+  const storageState = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(storageState).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
 
   // 全ツール実操作中、外部送信が0件であることを確認
   expect(tracker.consoleErrors).toEqual([])

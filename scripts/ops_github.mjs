@@ -134,6 +134,11 @@ const STANDARD_LABELS = [
     color: 'fbca04',
     description: '人間（メンバー・責任者・アドバイザー）が発見・指摘した不具合や改善課題',
   },
+  {
+    name: 'origin:planned',
+    color: 'cfd3d7',
+    description: '計画ロードマップ・定例運用タスク（欠陥自己発見率の分母外）',
+  },
 ]
 
 function getGitHubToken() {
@@ -161,7 +166,68 @@ function readContentOrText(arg) {
   return arg
 }
 
-const BOOLEAN_FLAGS = new Set(['include-external'])
+const BOOLEAN_FLAGS = new Set([
+  'include-external',
+  'allow-exception',
+  'allow-legacy-labels',
+  'allow-legacy-body',
+])
+
+function bestEffortFetchOriginMainDev() {
+  try {
+    spawnSync('git', ['fetch', '--quiet', 'origin', 'main', 'dev'], {
+      encoding: 'utf-8',
+      timeout: 5000,
+    })
+  } catch {
+    // オフライン・タイムアウト時は非致命で続行
+  }
+}
+
+export function validateIssueGovernanceLabels(
+  labels = [],
+  { allowLegacyLabels = false } = {}
+) {
+  if (allowLegacyLabels) {
+    return { valid: true, reason: null }
+  }
+  const clean = (labels || []).map((l) => String(l || '').trim()).filter(Boolean)
+  const labelSet = new Set(clean)
+  const hasAi = labelSet.has('owner:ai')
+  const hasHuman = labelSet.has('owner:human')
+
+  if (hasAi === hasHuman) {
+    return {
+      valid: false,
+      reason:
+        '[LabelGuard] Issue作成時は owner:ai または owner:human のいずれか一方を必ず指定してください。',
+    }
+  }
+
+  const hasType = Array.from(labelSet).some((l) => l.startsWith('type:'))
+  if (!hasType) {
+    return {
+      valid: false,
+      reason:
+        '[LabelGuard] Issue作成時は type:* ラベル（type:tool, type:ops, type:security 等）を1つ以上指定してください。',
+    }
+  }
+
+  if (hasAi && !labelSet.has('type:retrospective')) {
+    const origins = ['found-by:ai', 'found-by:human', 'origin:planned'].filter(
+      (l) => labelSet.has(l)
+    )
+    if (origins.length !== 1) {
+      return {
+        valid: false,
+        reason:
+          '[LabelGuard] owner:ai Issue作成時は自律度KPI計測のため found-by:ai / found-by:human / origin:planned のいずれか1つを排他指定してください。',
+      }
+    }
+  }
+
+  return { valid: true, reason: null }
+}
 
 function parseArgs(rawArgs) {
   const positional = []
@@ -467,10 +533,49 @@ export function formatIssueSummary(i, { includeUntrustedTitle = false } = {}) {
     milestone: i.milestone
       ? { number: i.milestone.number, title: i.milestone.title }
       : null,
+    comments_count: typeof i.comments === 'number' ? i.comments : 0,
     created_at: i.created_at,
     updated_at: i.updated_at,
     closed_at: i.closed_at || null,
     html_url: i.html_url,
+  }
+}
+
+export function extractLatestTrustedComment(
+  comments = [],
+  { maxPreviewLength = 280 } = {}
+) {
+  const trusted = (comments || []).filter(isTrustedAuthor)
+  if (trusted.length === 0) return null
+
+  let latest = trusted[0]
+  let latestMs = Date.parse(latest.created_at || '')
+  for (let idx = 1; idx < trusted.length; idx++) {
+    const candidate = trusted[idx]
+    const candidateMs = Date.parse(candidate.created_at || '')
+    if (
+      Number.isNaN(latestMs) ||
+      (!Number.isNaN(candidateMs) && candidateMs >= latestMs)
+    ) {
+      latest = candidate
+      latestMs = candidateMs
+    }
+  }
+
+  const rawBody = String(latest.body ?? '')
+  const truncated = rawBody.length > maxPreviewLength
+  const bodyPreview = truncated
+    ? `${rawBody.slice(0, maxPreviewLength)}...`
+    : rawBody
+
+  return {
+    id: latest.id ?? null,
+    user: latest.user?.login || null,
+    author_type: latest.user?.type || null,
+    author_association: latest.author_association || 'NONE',
+    created_at: latest.created_at || null,
+    body_preview: bodyPreview,
+    truncated,
   }
 }
 
@@ -518,6 +623,9 @@ export function evaluateBranchSync(compareRes) {
   const mainAheadBy = compareRes.ahead_by
   const devAheadBy =
     typeof compareRes.behind_by === 'number' ? compareRes.behind_by : 0
+  const changedFilesCount = Array.isArray(compareRes.files)
+    ? compareRes.files.length
+    : null
   const status =
     compareRes.status ||
     (mainAheadBy > 0 && devAheadBy > 0
@@ -528,14 +636,28 @@ export function evaluateBranchSync(compareRes) {
           ? 'behind'
           : 'identical')
   const needsEscalation = mainAheadBy > 0
+  const isMergeCommitOnly = needsEscalation && changedFilesCount === 0
   const warning = needsEscalation
-    ? `origin/main is ahead of origin/dev by ${mainAheadBy} commit(s) (status=${status}). Escalate (Tier 2) and sync main -> dev before releasing to main.`
+    ? isMergeCommitOnly
+      ? `origin/main is ahead of origin/dev by ${mainAheadBy} merge commit(s) with 0 file diffs (status=${status}). Sync main -> dev via chore/sync-main-to-dev before releasing to main.`
+      : `origin/main is ahead of origin/dev by ${mainAheadBy} commit(s) (status=${status}). Escalate (Tier 2) and sync main -> dev before releasing to main.`
     : null
 
   return {
     status,
     main_ahead_by: mainAheadBy,
     dev_ahead_by: devAheadBy,
+    ...(changedFilesCount !== null
+      ? {
+          changed_files_count: changedFilesCount,
+          sync_kind:
+            mainAheadBy === 0
+              ? 'synced'
+              : isMergeCommitOnly
+                ? 'merge_commit_only'
+                : 'content_diverged',
+        }
+      : {}),
     needs_escalation: needsEscalation,
     warning,
   }
@@ -611,6 +733,167 @@ export function validateCreatePrBranchGuard({
   return { allowed: true, override_used: false, reason: null }
 }
 
+const DOCS_ONLY_FILE_PATTERNS = [
+  /^docs\//,
+  /^\.agents\//,
+  /^\.github\/ISSUE_TEMPLATE\//,
+  /^\.github\/pull_request_template\.md$/i,
+  /^README\.md$/,
+  /^AGENTS\.md$/,
+]
+
+export function isDocsOnlyChangedFiles(changedFiles = []) {
+  if (!Array.isArray(changedFiles) || changedFiles.length === 0) return false
+  return changedFiles.every((raw) => {
+    const norm = String(raw || '')
+      .trim()
+      .replace(/\\/g, '/')
+    if (!norm) return true
+    return DOCS_ONLY_FILE_PATTERNS.some((re) => re.test(norm))
+  })
+}
+
+const PR_PLACEHOLDER_RE =
+  /(?:\bTODO\b|\bTBD\b|\bFIXME\b|Refs\s+#00\b|ここに記入|未記入|<issue>)/i
+
+function extractMarkdownSectionMap(bodyWithoutComments) {
+  const sections = new Map()
+  const lines = bodyWithoutComments.split(/\r?\n/)
+  let currentHeading = null
+  let buf = []
+
+  for (const line of lines) {
+    const headingMatch = line.match(/^##\s+(.+?)\s*$/)
+    if (headingMatch) {
+      if (currentHeading !== null) {
+        sections.set(currentHeading, buf.join('\n').trim())
+      }
+      currentHeading = headingMatch[1].trim()
+      buf = []
+    } else if (currentHeading !== null) {
+      buf.push(line)
+    }
+  }
+  if (currentHeading !== null) {
+    sections.set(currentHeading, buf.join('\n').trim())
+  }
+  return sections
+}
+
+function stripTemplateLabelsForSubstantiveCheck(sectionText) {
+  return String(sectionText || '')
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/^\s*[-*]\s*[^:：]{2,60}[:：]\s*/, '')
+        .trim()
+    )
+    .filter(Boolean)
+    .join(' ')
+}
+
+export function validatePullRequestBody({
+  body = '',
+  changedFiles = [],
+  baseRef = 'dev',
+  allowLegacyBody = false,
+} = {}) {
+  if (allowLegacyBody) {
+    return { valid: true, docs_only: false, errors: [] }
+  }
+
+  const errors = []
+  const cleaned = String(body || '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim()
+
+  if (!cleaned) {
+    return {
+      valid: false,
+      docs_only: false,
+      errors: [
+        '[PRTemplateGuard] PR本文が空です。.github/pull_request_template.md に沿って概要・検証証跡・自己受け入れ確認を記載してください。',
+      ],
+    }
+  }
+
+  const placeholderHit = cleaned.match(PR_PLACEHOLDER_RE)
+  if (placeholderHit) {
+    errors.push(
+      `[PRTemplateGuard] PR本文に未記入プレースホルダ（"${placeholderHit[0]}"）が残っています。実測結果へ書き換えてください。`
+    )
+  }
+
+  if (/^\s*[-*]\s*\[\s\]/m.test(cleaned)) {
+    errors.push(
+      '[PRTemplateGuard] PR本文に未完了チェックボックス（"- [ ]"）が残っています。完了確認後に更新してください。'
+    )
+  }
+
+  const sections = extractMarkdownSectionMap(cleaned)
+  const requiredHeadings = [
+    '概要',
+    '変更と検証証跡',
+    'サブエージェント監査と自己受け入れ確認',
+  ]
+
+  for (const heading of requiredHeadings) {
+    if (!sections.has(heading)) {
+      errors.push(
+        `[PRTemplateGuard] 必須見出し "## ${heading}" がPR本文にありません（.github/pull_request_template.md 参照）。`
+      )
+      continue
+    }
+    const substantive = stripTemplateLabelsForSubstantiveCheck(
+      sections.get(heading)
+    )
+    if (substantive.length < 15) {
+      errors.push(
+        `[PRTemplateGuard] セクション "## ${heading}" の実質記述が不足しています（15文字以上の具体的な確認結果を記載してください）。`
+      )
+    }
+  }
+
+  const normalizedFiles = (changedFiles || []).map((f) =>
+    String(f || '')
+      .trim()
+      .replace(/\\/g, '/')
+  )
+  const docsOnly = isDocsOnlyChangedFiles(normalizedFiles)
+  const hasUiOrToolChanges = normalizedFiles.some((f) =>
+    /^(?:src\/components\/|src\/pages\/|src\/layouts\/|src\/styles\/)/.test(f)
+  )
+  const hasPricingChange = normalizedFiles.includes('src/data/llm-pricing.ts')
+
+  if (hasUiOrToolChanges && baseRef !== 'main') {
+    const acceptanceSection =
+      sections.get('サブエージェント監査と自己受け入れ確認') || ''
+    if (!/(?:1280|PC|デスクトップ)/i.test(acceptanceSection) || !/(?:390|モバイル|スマホ|mobile)/i.test(acceptanceSection)) {
+      errors.push(
+        '[PRTemplateGuard] UI/ページ変更を含むPRでは「## サブエージェント監査と自己受け入れ確認」に PC(1280px) および モバイル(390px) の自己受け入れ確認結果を記載してください。'
+      )
+    }
+  }
+
+  if (hasPricingChange) {
+    const evidenceSection = sections.get('変更と検証証跡') || cleaned
+    if (
+      !/\b20\d{2}-\d{2}-\d{2}\b/.test(evidenceSection) ||
+      !/https:\/\/[^\s)]+/.test(evidenceSection)
+    ) {
+      errors.push(
+        '[PRTemplateGuard] src/data/llm-pricing.ts を変更するPRでは、検証日(YYYY-MM-DD)と確認した公式一次ソース(https://...)を「## 変更と検証証跡」に明記してください。'
+      )
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    docs_only: docsOnly,
+    errors,
+  }
+}
+
 function detectHeadContainsUnmergedMain(headRef) {
   try {
     const mainInDev = spawnSync(
@@ -655,6 +938,19 @@ export function classifyStatusIssues(
   const unlabeledTrusted = trustedIssues.filter(
     (i) => !(i.labels || []).length
   )
+  const unclassifiedOriginIssues = trustedIssues.filter(
+    (i) =>
+      !hasLabel(i, 'owner:human') &&
+      !hasLabel(i, 'type:retrospective') &&
+      !hasLabel(i, 'found-by:ai') &&
+      !hasLabel(i, 'found-by:human') &&
+      !hasLabel(i, 'origin:planned')
+  )
+  const stagnantThresholdMs = 72 * 60 * 60 * 1000
+  const stagnantHumanIssues = humanOpen.filter((i) => {
+    const updated = Date.parse(i.updated_at || i.created_at)
+    return !Number.isNaN(updated) && nowMs - updated >= stagnantThresholdMs
+  })
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
   const recentlyClosedHuman = (closedHumanRaw || []).filter(
     (i) =>
@@ -671,6 +967,8 @@ export function classifyStatusIssues(
     humanOpen,
     aiOpen,
     unlabeledTrusted,
+    unclassifiedOriginIssues,
+    stagnantHumanIssues,
     recentlyClosedHuman,
   }
 }
@@ -707,14 +1005,13 @@ export function computeAutonomyReport({
   const foundByHumanIssues = issuesCreatedInWindow.filter((i) =>
     hasLabel(i, 'found-by:human')
   )
-  const defectOrImprovementIssues = issuesCreatedInWindow.filter(
+  const measurableIssues = issuesCreatedInWindow.filter(
     (i) =>
-      hasLabel(i, 'type:postmortem') ||
-      hasLabel(i, 'type:security') ||
-      hasLabel(i, 'type:seo-growth') ||
-      hasLabel(i, 'type:ops')
+      !hasLabel(i, 'owner:human') &&
+      !hasLabel(i, 'origin:planned') &&
+      !hasLabel(i, 'type:retrospective')
   )
-  const unclassifiedDefectOrImprovement = defectOrImprovementIssues.filter(
+  const unclassifiedDefectOrImprovement = measurableIssues.filter(
     (i) => !hasLabel(i, 'found-by:ai') && !hasLabel(i, 'found-by:human')
   )
 
@@ -757,11 +1054,12 @@ export function computeAutonomyReport({
       : null
 
   const stagnantThresholdMs = 72 * 60 * 60 * 1000
-  const openHumanStagnantOver3d = humanIssuesAll.filter((i) => {
+  const stagnantHumanList = humanIssuesAll.filter((i) => {
     if (i.state !== 'open') return false
     const updated = Date.parse(i.updated_at || i.created_at)
     return !Number.isNaN(updated) && untilMs - updated >= stagnantThresholdMs
-  }).length
+  })
+  const openHumanStagnantOver3d = stagnantHumanList.length
 
   const trustedPulls = (pulls || []).filter(
     (p) => classifyPullRequestTrust(p) === 'trusted'
@@ -805,9 +1103,13 @@ export function computeAutonomyReport({
       found_by_human: foundByHumanIssues.length,
       unclassified_defect_or_improvement:
         unclassifiedDefectOrImprovement.length,
+      unclassified_issue_numbers: unclassifiedDefectOrImprovement.map(
+        (i) => i.number
+      ),
       self_discovery_rate: selfDiscoveryRate,
       owner_human_opened: ownerHumanOpened,
       owner_human_closed: ownerHumanClosedIssues.length,
+      stagnant_human_issue_numbers: stagnantHumanList.map((i) => i.number),
       human_wait_days: {
         sample_count: closedWaitDays.length,
         avg_days: avgHumanWaitDays,
@@ -896,6 +1198,7 @@ async function main() {
   switch (command) {
     case 'status':
     case 'dashboard': {
+      bestEffortFetchOriginMainDev()
       const includeExternal = Boolean(flags['include-external'])
       const sevenDaysAgoIso = new Date(
         Date.now() - 7 * 24 * 60 * 60 * 1000
@@ -913,6 +1216,7 @@ async function main() {
         ])
 
       const branchSync = evaluateBranchSync(compareRes)
+      const nowMs = Date.now()
 
       const {
         openIssues,
@@ -921,8 +1225,10 @@ async function main() {
         humanOpen,
         aiOpen,
         unlabeledTrusted,
+        unclassifiedOriginIssues,
+        stagnantHumanIssues,
         recentlyClosedHuman,
-      } = classifyStatusIssues(openRaw, closedHumanRaw)
+      } = classifyStatusIssues(openRaw, closedHumanRaw, nowMs)
 
       const trustedPrs = pulls.filter(
         (p) => classifyPullRequestTrust(p) === 'trusted'
@@ -932,17 +1238,33 @@ async function main() {
       )
       const hasExternal = externalIssues.length > 0 || externalPrs.length > 0
 
+      // オープン中の owner:human Issue に付いた信頼済み最新コメント（日程指定・質問・完了連絡）を自動取得し見落としを防ぐ（L-19）
+      const humanCommentTargets = humanOpen
+        .filter((i) => (i.comments || 0) > 0)
+        .slice(0, 10)
+      const humanCommentEntries = await Promise.all(
+        humanCommentTargets.map(async (i) => {
+          const comments = await githubRequest(
+            `/issues/${i.number}/comments?per_page=100`
+          ).catch(() => [])
+          return [i.number, extractLatestTrustedComment(comments)]
+        })
+      )
+      const humanLatestCommentMap = new Map(humanCommentEntries)
+
       console.log(
         JSON.stringify(
           {
-            timestamp: new Date().toISOString(),
+            timestamp: new Date(nowMs).toISOString(),
             summary: {
               open_milestones: milestones.length,
               open_issues_total: openIssues.length,
               trusted_open_issues: trustedIssues.length,
               external_open_issues: externalIssues.length,
               unlabeled_trusted_issues: unlabeledTrusted.length,
+              unclassified_origin_open_issues: unclassifiedOriginIssues.length,
               open_human_issues: humanOpen.length,
+              stagnant_human_issues_over_3d: stagnantHumanIssues.length,
               open_ai_issues: aiOpen.length,
               recently_closed_human_issues_7d: recentlyClosedHuman.length,
               open_prs: trustedPrs.length,
@@ -959,9 +1281,27 @@ async function main() {
                 }
               : {}),
             milestones: milestones.map(formatMilestone),
-            open_human_issues: humanOpen.map((i) => formatIssueSummary(i)),
+            open_human_issues: humanOpen.map((i) => ({
+              ...formatIssueSummary(i),
+              latest_trusted_comment:
+                humanLatestCommentMap.get(i.number) ?? null,
+            })),
+            stagnant_human_issues: stagnantHumanIssues.map((i) => ({
+              ...formatIssueSummary(i),
+              stagnant_days: Number(
+                (
+                  (nowMs - Date.parse(i.updated_at || i.created_at)) /
+                  (24 * 60 * 60 * 1000)
+                ).toFixed(1)
+              ),
+              latest_trusted_comment:
+                humanLatestCommentMap.get(i.number) ?? null,
+            })),
             open_ai_issues: aiOpen.map((i) => formatIssueSummary(i)),
             unlabeled_trusted_issues: unlabeledTrusted.map((i) =>
+              formatIssueSummary(i)
+            ),
+            unclassified_origin_issues: unclassifiedOriginIssues.map((i) =>
               formatIssueSummary(i)
             ),
             recently_closed_human_issues: recentlyClosedHuman.map((i) =>
@@ -1148,7 +1488,13 @@ async function main() {
       const [title, bodyArg] = positional
       if (!title) throw new Error('タイトルを指定してください')
       const body = readContentOrText(bodyArg || flags.body || '')
-      const labels = flags.labels ? splitCsv(flags.labels) : ['owner:ai']
+      const labels = flags.labels ? splitCsv(flags.labels) : []
+      const labelCheck = validateIssueGovernanceLabels(labels, {
+        allowLegacyLabels: Boolean(flags['allow-legacy-labels']),
+      })
+      if (!labelCheck.valid) {
+        throw new Error(labelCheck.reason)
+      }
       const payload = { title, body, labels }
       if (flags.milestone) {
         payload.milestone = Number(flags.milestone)
@@ -1250,6 +1596,7 @@ async function main() {
     }
 
     case 'create-pr': {
+      bestEffortFetchOriginMainDev()
       const [head, title, bodyArg, base = 'dev'] = positional
       if (!head || !title) {
         throw new Error('ブランチ名(head)とPRタイトルを指定してください')
@@ -1323,7 +1670,27 @@ async function main() {
 
     case 'ready-pr': {
       const num = positional[0]
+      if (!num) throw new Error('PR番号を指定してください')
       const timeoutSec = flags.timeout ? Number(flags.timeout) : 600
+      const allowLegacyBody = Boolean(flags['allow-legacy-body'])
+
+      const [initialPr, prFilesRaw] = await Promise.all([
+        githubRequest(`/pulls/${num}`),
+        fetchPagedGithub(`/pulls/${num}/files`, 3),
+      ])
+      const changedFiles = (prFilesRaw || []).map((f) => f.filename)
+      const preBodyCheck = validatePullRequestBody({
+        body: initialPr.body || '',
+        changedFiles,
+        baseRef: initialPr.base?.ref || 'dev',
+        allowLegacyBody,
+      })
+      if (!preBodyCheck.valid) {
+        throw new Error(
+          `PR #${num} の本文が受け入れゲート基準を満たしていないため Ready 昇格を拒否しました:\n${preBodyCheck.errors.map((e) => `  - ${e}`).join('\n')}`
+        )
+      }
+
       const { pr, result } = await waitAndVerifyPrCi(num, timeoutSec)
       if (!result.all_passed) {
         console.log(JSON.stringify({ ...result, ready_promoted: false }, null, 2))
@@ -1331,6 +1698,20 @@ async function main() {
           `PR #${pr.number} のリモートCIが失敗しているため Ready for Review への昇格を拒否しました。`
         )
       }
+
+      // CI待機中に update-pr で本文が書き換わった場合にも備え、昇格直前に再検証する
+      const finalBodyCheck = validatePullRequestBody({
+        body: pr.body || '',
+        changedFiles,
+        baseRef: pr.base?.ref || 'dev',
+        allowLegacyBody,
+      })
+      if (!finalBodyCheck.valid) {
+        throw new Error(
+          `PR #${pr.number} の本文が受け入れゲート基準を満たしていないため Ready 昇格を拒否しました:\n${finalBodyCheck.errors.map((e) => `  - ${e}`).join('\n')}`
+        )
+      }
+
       let readyPromoted = false
       let currentDraft = pr.draft
       if (pr.draft) {
@@ -1353,6 +1734,7 @@ async function main() {
             ...result,
             draft: currentDraft,
             ready_promoted: readyPromoted,
+            pr_body_verified: true,
             ci_verified: true,
           },
           null,
@@ -1371,7 +1753,33 @@ async function main() {
         payload.body = readContentOrText(flags.body)
       }
       if (flags.state) payload.state = flags.state
-      if (flags.base) payload.base = flags.base
+      if (flags.base) {
+        bestEffortFetchOriginMainDev()
+        const currentPr = await githubRequest(`/pulls/${num}`)
+        const headRef = currentPr.head?.ref || ''
+        let branchSync = null
+        let headContainsUnmergedMain = false
+        if (flags.base === 'main') {
+          const compareRes = await githubRequest('/compare/dev...main').catch(
+            () => null
+          )
+          branchSync = evaluateBranchSync(compareRes)
+        } else if (flags.base === 'dev') {
+          headContainsUnmergedMain = detectHeadContainsUnmergedMain(headRef)
+        }
+        const guard = validateCreatePrBranchGuard({
+          head: headRef,
+          base: flags.base,
+          branchSync,
+          headContainsUnmergedMain,
+          allowException: Boolean(flags['allow-exception']),
+          exceptionReason: typeof flags.reason === 'string' ? flags.reason : '',
+        })
+        if (!guard.allowed) {
+          throw new Error(guard.reason)
+        }
+        payload.base = flags.base
+      }
 
       const pr = await githubRequest(`/pulls/${num}`, 'PATCH', payload)
       console.log(
