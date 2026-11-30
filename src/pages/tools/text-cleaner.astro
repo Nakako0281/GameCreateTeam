@@ -26,7 +26,7 @@ const faqs: FaqItem[] = [
     question:
       '取引先氏名の「髙（はしごだか）」「﨑（たつさき）」や丸数字「①」が勝手に書き換わりませんか？',
     answer:
-      'いいえ。初期選択の「標準クリーン」プリセットでは、絶対に不要な不可視文字・特殊空白・康煕部首のみを安全に除去し、人名異体字や丸数字・全角半角は勝手に書き換えません。「フォーム・CSV提出」プリセットでも人名異体字は既定で保護され、専用の変換チェックボックスをオンにした場合のみ新字体やIVS除去を適用する安全設計です。',
+      '初期選択の「フォーム・CSV提出」プリセットでも、取引先氏名の異体字（「髙」「﨑」等）と異体字セレクタは既定で保護され、専用の変換チェックボックスをオンにした場合のみ新字体へ変換します。丸数字や全角半角も含めて見た目を一切変えず、不可視文字・特殊空白・康煕部首・Mac分離濁点のみを安全除去したい場合は「不可視・部首のみ」プリセットへワンクリックで切り替えられます。',
   },
   {
     question:
@@ -106,8 +106,8 @@ const faqs: FaqItem[] = [
             <a href="/tools/csv-encoding-fixer/" class="font-semibold text-sky-700 underline">CSV文字化け修復</a>
             、Markdown表やAI出力の書式変換は
             <a href="/tools/ai-markdown-formatter/" class="font-semibold text-sky-700 underline">AI Markdown整形</a>
-            、プロンプトのトークン概算とLLMコスト試算は
-            <a href="/tools/llm-cost-calculator/" class="font-semibold text-sky-700 underline">LLM料金・性能比較シミュレーター</a>
+            、`.env` や JSON・YAML 設定ファイル内のAPIキー秘匿化は
+            <a href="/tools/config-sanitizer/" class="font-semibold text-sky-700 underline">.env・JSON・YAML秘匿化</a>
             と目的に応じて使い分けられます。
           </li>
           <li>

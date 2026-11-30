@@ -7,7 +7,6 @@ const ALL_ROUTES = [
   '/terms/',
   '/contact/',
   '/tools/ai-pii-masker/',
-  '/tools/llm-cost-calculator/',
   '/tools/csv-encoding-fixer/',
   '/tools/image-exif-cleaner/',
   '/tools/pdf-redactor/',
@@ -145,7 +144,7 @@ for (const vp of [
   })
 }
 
-test('proves zero external transmission across interactive execution of all 11 published tools', async ({
+test('proves zero external transmission across interactive execution of all 10 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -182,45 +181,7 @@ test('proves zero external transmission across interactive execution of all 11 p
   expect(restoredVal).not.toMatch(/\[[A-Z0-9]+_\d+\]/)
   await expect(page.getByTestId('pii-unresolved-warning')).toHaveCount(0)
 
-  // 2. LLM Cost Calculator
-  await page.goto('/tools/llm-cost-calculator/', { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: '英語コードレビュー' }).click()
-  await page.locator('#monthly-requests').fill('5000')
-  await page.getByLabel('Batch API（50%割引・対応モデル）').check()
-  await expect(page.getByText('Batch 50%OFF').first()).toBeVisible()
-  const costTable = page.locator('table')
-  await expect(costTable.getByText('GPT-6.2 Sol', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('Claude Sonnet 5.5', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('Gemini 4 Argon', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('DeepSeek-V4.1-Flash', { exact: true })).toBeVisible()
-
-  const filterGroup = page.getByRole('group', { name: 'プロバイダ絞り込み' })
-  await filterGroup.getByRole('button', { name: 'Google' }).click()
-  await expect(costTable.getByText('Gemini 4 Argon', { exact: true })).toBeVisible()
-  await expect(costTable.getByText('GPT-6.2 Sol', { exact: true })).toHaveCount(0)
-  await filterGroup.getByRole('button', { name: 'すべて' }).click()
-  await expect(costTable.getByText('GPT-6.2 Sol', { exact: true })).toBeVisible()
-
-  // Issue #79: コスパ×性能マップ（散布図）とベンチマーク棒グラフの操作・表示検証
-  const viewTablist = page.getByRole('tablist', { name: '比較ビュー切替' })
-  await viewTablist.getByRole('tab', { name: 'コスパ×性能マップ' }).click()
-  await expect(page.getByTestId('llm-scatter-panel')).toBeVisible()
-  await expect(page.getByTestId('llm-pareto-svg')).toBeVisible()
-  await expect(page.getByTestId('scatter-selected-detail')).toBeVisible()
-  const metricGroup = page.getByRole('group', { name: 'ベンチマーク評価軸' })
-  await metricGroup.getByRole('button', { name: 'コーディング' }).click()
-  await expect(page.getByTestId('llm-scatter-panel')).toContainText('実務コーディング')
-
-  await viewTablist.getByRole('tab', { name: 'ベンチマーク棒グラフ' }).click()
-  const barsPanel = page.getByTestId('llm-bars-panel')
-  await expect(barsPanel).toBeVisible()
-  await expect(barsPanel.getByText('Claude Fable 5.2')).toBeVisible()
-  await viewTablist.getByRole('tab', { name: '料金テーブル' }).click()
-
-  const tokensText = await page.getByTestId('effective-input-tokens').textContent()
-  expect(Number((tokensText || '0').replace(/,/g, ''))).toBeGreaterThan(20)
-
-  // 3. CSV Encoding Fixer
+  // 2. CSV Encoding Fixer
   await page.goto('/tools/csv-encoding-fixer/', { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Shift-JIS サンプルCSVを試す' }).click()
   await expect(page.getByTestId('csv-detected-encoding')).toContainText('SJIS')
@@ -371,7 +332,7 @@ test('proves zero external transmission across interactive execution of all 11 p
   expect(zipHref).toMatch(/^blob:/)
   expect(await page.getByTestId('download-organized-pdf').count()).toBe(2)
 
-  // 9. Text Cleaner
+  // 8. Text Cleaner (Issue #89 / L-20)
   await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'サンプル文を試す' }).click()
   const xrayPanel = page.getByTestId('cleaner-xray-panel')
@@ -380,19 +341,29 @@ test('proves zero external transmission across interactive execution of all 11 p
   await expect(xrayPanel).toContainText('[部首:')
 
   const cleanerOut = page.locator('#text-cleaner-output')
-  const stdCleanVal = await cleanerOut.inputValue()
-  expect(stdCleanVal).toContain('大阪支社の髙橋様')
-  expect(stdCleanVal).toContain('山田太郎様')
-
-  const presetGroup = page.getByRole('group', { name: '用途プリセット' })
-  await presetGroup.getByRole('button', { name: 'フォーム・CSV提出' }).click()
   const formCleanVal = await cleanerOut.inputValue()
   expect(formCleanVal).toContain('(株)サンプル商事')
+  expect(formCleanVal).toContain('株式会社テスト企画')
   expect(formCleanVal).toContain('令和6年度')
   expect(formCleanVal).toContain('第(1)四半期')
   expect(formCleanVal).toContain('0120-345-678')
   expect(formCleanVal).toContain('150mm')
+  expect(formCleanVal).toContain('山田太郎様')
   expect(formCleanVal).toContain('髙橋様')
+
+  const changeList = page.getByTestId('cleaner-change-list')
+  await expect(changeList).toBeVisible()
+  await expect(changeList).toContainText('変更内訳:')
+  await expect(changeList).toContainText('(株)')
+  await expect(changeList).toContainText('保護維持: 人名・旧字異体字')
+
+  const presetGroup = page.getByRole('group', { name: '用途プリセット' })
+  await presetGroup.getByRole('button', { name: '不可視・部首のみ' }).click()
+  const stdCleanVal = await cleanerOut.inputValue()
+  expect(stdCleanVal).toContain('大阪支社の髙橋様')
+  expect(stdCleanVal).toContain('山田太郎様')
+  expect(stdCleanVal).toContain('㈱')
+  await expect(xrayPanel).toContainText('[機種依存:㈱(維持)]')
 
   await page.getByLabel(/人名・旧字異体字も新字体へ変換/).check()
   expect(await cleanerOut.inputValue()).toContain('高橋様')

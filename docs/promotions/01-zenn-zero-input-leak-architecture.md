@@ -36,7 +36,7 @@ TemotoBox は以下の技術スタックで構成されており、バックエ�
 ```text
 [ユーザーのブラウザ（単一タブ）]
   ├── HTML / ガイド解説 / FAQ / JSON-LD ── Astro SSG が静的HTMLとして配信
-  └── ツール実処理（PIIマスク / CSV変換 / Canvas EXIF削除 / Markdown整形 / 設定ファイル秘匿化）
+  └── ツール実処理（PIIマスク / PDF真の墨消し・結合分割 / CSV変換 / Canvas EXIF削除 / Markdown整形 / 設定ファイル秘匿化 / 文字クレンザー 等）
         └── 純粋 TypeScript + HTML5 Canvas + Web File API（メモリ内で完結・サーバー送信なし）
 ```
 
@@ -122,10 +122,11 @@ TemotoBox は以下の技術スタックで構成されており、バックエ�
 生成AIや社外共有の前に、入力した文章・.env・CSV・画像をサーバーへ送らず手元のブラウザだけで安全に下ごしらえできる実務ワークベンチ「TemotoBox」を公開しました（自作・無料・登録不要）。
 
 ✅ AI入力前の個人情報(PII)マスク＆回答復元
+✅ PDF真の墨消し（画像焼付け）＆ローカル結合・分割
 ✅ .env / JSON / YAML / ログの秘匿値マスク
 ✅ Excel向けCSV文字化け修復＋列マスク
 ✅ 写真のGPS/EXIF物理削除＆0件再検査
-✅ AI出力Markdown→Word/Excel/Slack整形
+✅ 不可視・機種依存文字クレンザー＆営業日計算 等
 
 https://temotobox.com/
 

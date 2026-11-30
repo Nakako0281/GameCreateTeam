@@ -115,11 +115,29 @@ export interface TextIssueCounts {
   nfdCombining: number
 }
 
+export interface TextChangeItem {
+  category:
+    | 'invisible'
+    | 'space'
+    | 'radical'
+    | 'variant-kanji'
+    | 'platform-symbol'
+    | 'width'
+    | 'hyphen'
+    | 'wave-dash'
+    | 'nfd'
+    | 'whitespace-format'
+  beforeLabel: string
+  afterLabel: string
+  count: number
+}
+
 export interface TextCleanResult {
   cleanedText: string
   beforeMetrics: TextMetrics
   afterMetrics: TextMetrics
   summary: TextCleanSummary
+  changeItems: TextChangeItem[]
   beforeIssueCounts: TextIssueCounts
   afterIssueCounts: TextIssueCounts
   xraySegments: XraySegment[]
@@ -127,8 +145,8 @@ export interface TextCleanResult {
 }
 
 export const SAMPLE_DIRTY_TEXT = [
-  '\u3010\u81F3\u6025\u3011\u2F24\u962A\u652F\u793E\u306E\u9AD9\u6A4B\u69D8\uFF08\u3231\u30B5\u30F3\u30D7\u30EB\u5546\u4E8B\uFF09\u3078\u8ACB\u6C42\u30C7\u30FC\u30BF\u306E\u9001\u4ED8\u4F9D\u983C',
-  '\u304A\u4E16\u8A71\u306B\u306A\u3063\u3066\u304A\u308A\u307E\u3059\u3002\u32FF6\u5E74\u5EA6\u30FB\u7B2C\u2460\u56DB\u534A\u671F\u306E\u632F\u8FBC\u5148\u30B3\u30FC\u30C9\u300C0120\u2212345\u2012678\u300D\u3068\u3001PDF\u304B\u3089\u8EE2\u8A18\u3057\u305F\u62C5\u5F53\u8005\u540D\u300C\u2F2D\u2F65\u592A\u90CE\u200B\u69D8\u300D\u3092\u3054\u78BA\u8A8D\u306E\u4E0A\u3001150\u339C\u89D2\u30B5\u30A4\u30BA\u306E\u4ED5\u69D8\u66F8\u3092\u3054\u63D0\u51FA\u304F\u3060\u3055\u3044\u3002',
+  '\u3010\u81F3\u6025\u3011\u2F24\u962A\u652F\u793E\u306E\u9AD9\u6A4B\u69D8\uFF08\u3231\uFF7B\uFF9D\uFF8C\uFF9F\uFF99\u5546\u4E8B\u30FB\u337F\uFF83\uFF7D\uFF84\u4F01\u753B\uFF09\u3078\u8ACB\u6C42\uFF83\uFF9E\uFF70\uFF80\u306E\u9001\u4ED8\u4F9D\u983C',
+  '\u304A\u4E16\u8A71\u306B\u306A\u3063\u3066\u304A\u308A\u307E\u3059\u3002\u32FF\uFF16\u5E74\u5EA6\u30FB\u7B2C\u2460\u56DB\u534A\u671F\u306E\u632F\u8FBC\u5148\uFF7A\uFF70\uFF84\uFF9E\u300C\uFF10\uFF11\uFF12\uFF10\u2212\uFF13\uFF14\uFF15\u30FC\uFF16\uFF17\uFF18\u300D\u3068\u3001\uFF30\uFF24\uFF26\u304B\u3089\u8EE2\u8A18\u3057\u305F\u62C5\u5F53\u8005\u540D\u300C\u2F2D\u2F65\u592A\u90CE\u200B\u69D8\u300D\u3092\u3054\u78BA\u8A8D\u306E\u4E0A\u3001\uFF11\uFF15\uFF10\u339C\u89D2\u30B5\u30A4\u30BA\u306E\u4ED5\u69D8\u66F8\u3092\u304B\u3099\u3063\u3061\u308A\u3054\u78BA\u8A8D\u304F\u3060\u3055\u3044\u3002',
 ].join('\n')
 
 const XRAY_MAX_CODEPOINTS = 20000
@@ -203,37 +221,22 @@ const HYPHEN_VARIANT_NAMES: Record<number, string> = {
 }
 
 const CJK_RADICAL_SUPPLEMENT_MAP: Record<string, string> = {
-  '\u2E85': '\u4EBA', // 人
-  '\u2E89': '\u5200', // 刀
-  '\u2E8C': '\u5C0F', // 小
-  '\u2E99': '\u5FC3', // 心
-  '\u2E9F': '\u6BCD', // 母
-  '\u2EA1': '\u6C11', // 民
-  '\u2EA3': '\u6C34', // 水
-  '\u2EA6': '\u72AC', // 犬
-  '\u2EAB': '\u7F52', // 罒
-  '\u2EAD': '\u793A', // 示
-  '\u2EB3': '\u7F8A', // 羊
-  '\u2EB8': '\u807F', // 肀
-  '\u2EBD': '\u81FC', // 臼
-  '\u2EBE': '\u8278', // 艸
-  '\u2EC2': '\u8863', // 衣
-  '\u2EC4': '\u897F', // 西
-  '\u2EC5': '\u898B', // 見
-  '\u2EC8': '\u89D2', // 角
-  '\u2ECB': '\u8ECA', // 車
-  '\u2ECD': '\u8FB6', // 辵
-  '\u2ED1': '\u9577', // 長
-  '\u2ED4': '\u9580', // 門
-  '\u2ED8': '\u9751', // 靑
-  '\u2EDD': '\u98DF', // 食
-  '\u2EE3': '\u9B5A', // 魚
-  '\u2EE5': '\u9CE5', // 鳥
-  '\u2EE8': '\u9EA5', // 麥
-  '\u2EEB': '\u9F4A', // 齊
-  '\u2EEC': '\u9F52', // 齒
-  '\u2EED': '\u9F8D', // 龍
-  '\u2EEE': '\u9F9C', // 龜
+  '\u2E85': '\u4EBA', // ⺅ -> 人
+  '\u2E9F': '\u6BCD', // ⺟ -> 母
+  '\u2EA0': '\u6C11', // ⺠ -> 民
+  '\u2EC4': '\u897F', // ⻄ -> 西
+  '\u2EC6': '\u89D2', // ⻆ -> 角
+  '\u2ED1': '\u9577', // ⻑ -> 長
+  '\u2ED7': '\u96E8', // ⻗ -> 雨
+  '\u2ED8': '\u9752', // ⻘ -> 青 (常用/JIS)
+  '\u2EDD': '\u98DF', // ⻝ -> 食
+  '\u2EE3': '\u9AA8', // ⻣ -> 骨
+  '\u2EE8': '\u9EA6', // ⻨ -> 麦 (常用/JIS)
+  '\u2EE9': '\u9EC4', // ⻩ -> 黄 (常用/JIS)
+  '\u2EEB': '\u6589', // ⻫ -> 斉 (常用/JIS)
+  '\u2EEC': '\u6B6F', // ⻬ -> 歯 (常用/JIS)
+  '\u2EED': '\u7ADC', // ⻭ -> 竜 (常用/JIS)
+  '\u2EEE': '\u4E80', // ⻮ -> 亀 (常用/JIS)
 }
 
 const PLATFORM_SYMBOL_MAP: Record<string, string> = {
@@ -256,8 +259,8 @@ const PLATFORM_SYMBOL_MAP: Record<string, string> = {
   '\u3241': '(\u4F11)', // ㉁ -> (休)
   '\u3242': '(\u81EA)', // ㉂ -> (自)
   '\u3243': '(\u81F3)', // ㉃ -> (至)
-  '\u3297': '(\u795D)', // circled 祝 (escaped)
-  '\u3299': '(\u79D8)', // circled 秘 (escaped)
+  '\u3297': '(\u795D)', // 祝丸囲み
+  '\u3299': '(\u79D8)', // 秘丸囲み
   '\u32A4': '(\u4E0A)',
   '\u32A5': '(\u4E2D)',
   '\u32A6': '(\u4E0B)',
@@ -268,20 +271,35 @@ const PLATFORM_SYMBOL_MAP: Record<string, string> = {
   '\u337D': '\u5927\u6B63', // 大正
   '\u337E': '\u660E\u6CBB', // 明治
   '\u32FF': '\u4EE4\u548C', // 令和
+  '\u337F': '\u682A\u5F0F\u4F1A\u793E', // ㍿ -> 株式会社
   '\u2121': 'TEL', // ℡
-  '\u260E': 'TEL', // black telephone (escaped)
+  '\u260E': 'TEL', // black telephone (U+260E)
   '\u2116': 'No.', // №
   '\u33CD': 'K.K.', // ㏍
-  '\u3349': '\u3349', // placeholder overridden below? no, keep mm/cm etc clean
   '\u339C': 'mm', // ㎜
   '\u339D': 'cm', // ㎝
   '\u339E': 'km', // ㎞
   '\u338E': 'mg', // ㎎
   '\u338F': 'kg', // ㎏
   '\u33A1': 'm2', // ㎡
+  '\u33A2': 'km2', // ㎢
+  '\u33A4': 'cm3', // ㎤
   '\u33A5': 'm3', // ㎥
   '\u33C4': 'cc', // ㏄
-  '\u2103': '\u2103', // ℃ kept unless needed? better 'C' or keep -> map to degC? Keep standard: '℃' is JIS X 0208!
+  '\u2113': 'L', // ℓ
+  '\u3349': '\u30DF\u30EA', // ミリ
+  '\u3314': '\u30AD\u30ED', // キロ
+  '\u3322': '\u30BB\u30F3\u30C1', // センチ
+  '\u334D': '\u30E1\u30FC\u30C8\u30EB', // メートル
+  '\u3318': '\u30B0\u30E9\u30E0', // グラム
+  '\u3326': '\u30C9\u30EB', // ドル
+  '\u3327': '\u30C8\u30F3', // トン
+  '\u3303': '\u30A2\u30FC\u30EB', // アール
+  '\u3336': '\u30D8\u30AF\u30BF\u30FC\u30EB', // ヘクタール
+  '\u3357': '\u30EF\u30C3\u30C8', // ワット
+  '\u332B': '\u30D1\u30FC\u30BB\u30F3\u30C8', // ㌫ -> パーセント
+  '\u3351': '\u30EA\u30C3\u30C8\u30EB', // ㍑ -> リットル
+  '\u333B': '\u30DA\u30FC\u30B8', // ㌻ -> ページ
   '\u2160': 'I',
   '\u2161': 'II',
   '\u2162': 'III',
@@ -309,24 +327,12 @@ const PLATFORM_SYMBOL_MAP: Record<string, string> = {
   '\u00BC': '1/4',
   '\u00BD': '1/2',
   '\u00BE': '3/4',
-  '\u2122': '(TM)', // TM (escaped)
-  '\u00A9': '(C)', // Copyright (escaped)
-  '\u00AE': '(R)', // Registered (escaped)
-  '\u203C': '!!', // double exclamation (escaped)
-  '\u2049': '!?', // exclamation question (escaped)
+  '\u2122': '(TM)',
+  '\u00A9': '(C)',
+  '\u00AE': '(R)',
+  '\u203C': '!!',
+  '\u2049': '!?',
 }
-delete PLATFORM_SYMBOL_MAP['\u3349']
-delete PLATFORM_SYMBOL_MAP['\u2103']
-PLATFORM_SYMBOL_MAP['\u3349'] = '\u30DF\u30EA' // ミリ
-PLATFORM_SYMBOL_MAP['\u3314'] = '\u30AD\u30ED' // キロ
-PLATFORM_SYMBOL_MAP['\u3322'] = '\u30BB\u30F3\u30C1' // センチ
-PLATFORM_SYMBOL_MAP['\u334D'] = '\u30E1\u30FC\u30C8\u30EB' // メートル
-PLATFORM_SYMBOL_MAP['\u3318'] = '\u30B0\u30E9\u30E0' // グラム
-PLATFORM_SYMBOL_MAP['\u3326'] = '\u30C9\u30EB' // ドル
-PLATFORM_SYMBOL_MAP['\u3327'] = '\u30C8\u30F3' // トン
-PLATFORM_SYMBOL_MAP['\u3303'] = '\u30A2\u30FC\u30EB' // アール
-PLATFORM_SYMBOL_MAP['\u3336'] = '\u30D8\u30AF\u30BF\u30FC\u30EB' // ヘクタール
-PLATFORM_SYMBOL_MAP['\u3357'] = '\u30EF\u30C3\u30C8' // ワット
 
 const VARIANT_KANJI_MAP: Record<string, string> = {
   '\u9AD9': '\u9AD8', // 髙 -> 高
@@ -337,7 +343,7 @@ const VARIANT_KANJI_MAP: Record<string, string> = {
   '\u908A': '\u8FBA', // 邊 -> 辺
   '\u9089': '\u8FBA', // 邉 -> 辺
   '\u9F4B': '\u658E', // 齋 -> 斎
-  '\u9F4A': '\u658E', // 齊 -> 斎
+  '\u9F4A': '\u6589', // 齊 -> 斉
   '\u{20BB7}': '\u5409', // 𠮷 -> 吉
   '\u570B': '\u56FD', // 國 -> 国
   '\u5B78': '\u5B66', // 學 -> 学
@@ -347,10 +353,6 @@ const VARIANT_KANJI_MAP: Record<string, string> = {
   '\u6FA4': '\u6CA2', // 澤 -> 沢
   '\u6AFB': '\u685C', // 櫻 -> 桜
   '\u5EE3': '\u5E83', // 廣 -> 広
-  '\u9DF9': '\u985E', // 鷂? Wait! \u985E is 類! Fix: 祥->祥 etc. Do NOT put wrong kanji!
-}
-delete VARIANT_KANJI_MAP['\u9DF9']
-Object.assign(VARIANT_KANJI_MAP, {
   '\uFA1A': '\u7965', // 祥 -> 祥
   '\uFA10': '\u585A', // 塚 -> 塚
   '\uFA19': '\u795E', // 神 -> 神
@@ -361,9 +363,7 @@ Object.assign(VARIANT_KANJI_MAP, {
   '\uFA1E': '\u7FBD', // 羽 -> 羽
   '\uFA13': '\u76CA', // 﨓 -> 益
   '\uFA12': '\u6674', // 晴 -> 晴
-  '\uFA14': '\u793C', // 﨔? No: \u793C is 礼, \uFA14 is 﨔 (欅/礼 check): omit uncertain CJK compat, keep verified ones!
   '\u9EB4': '\u9EB9', // 麴 -> 麹
-  '\u7E41': '\u7E41', // keep
   '\u6C23': '\u6C17', // 氣 -> 気
   '\u7027': '\u6EDD', // 瀧 -> 滝
   '\u6FDF': '\u6E08', // 濟 -> 済
@@ -372,9 +372,10 @@ Object.assign(VARIANT_KANJI_MAP, {
   '\u9B25': '\u95D8', // 鬥 -> 闘
   '\u9F9C': '\u4E80', // 龜 -> 亀
   '\u9F8D': '\u7ADC', // 龍 -> 竜
-})
-delete VARIANT_KANJI_MAP['\uFA14']
-delete VARIANT_KANJI_MAP['\u7E41']
+  '\u9F52': '\u6B6F', // 齒 -> 歯
+  '\u9751': '\u9752', // 靑 -> 青
+  '\u9EA5': '\u9EA6', // 麥 -> 麦
+}
 
 const HALFWIDTH_KANA_PAIR_MAP: Record<string, string> = {
   '\uFF76\uFF9E': '\u30AC',
@@ -482,6 +483,8 @@ const FULLWIDTH_TO_HALFWIDTH_KANA_MAP: Record<string, string> = (() => {
     if (half === '\uFF9E' || half === '\uFF9F') continue
     out[full] = half
   }
+  out['\u30F8'] = '\uFF72\uFF9E' // ヸ -> ｲﾞ
+  out['\u30F9'] = '\uFF74\uFF9E' // ヹ -> ｴﾞ
   return out
 })()
 
@@ -567,7 +570,7 @@ export function getPresetOptions(
         normalizeExoticSpaces: true,
         fullwidthSpaceToHalfwidth: false,
         repairKangxiRadicals: true,
-        waveDashTarget: 'u301c',
+        waveDashTarget: 'keep',
         alphanumericWidth: 'keep',
         katakanaWidth: 'keep',
         circledNumberStyle: 'keep',
@@ -647,6 +650,7 @@ export function getCircledNumberValue(cp: number): number | null {
   if (cp >= 0x2460 && cp <= 0x2473) return cp - 0x2460 + 1 // 1..20
   if (cp === 0x24ea) return 0
   if (cp === 0x24ff) return 0
+  if (cp >= 0x24f5 && cp <= 0x24fe) return cp - 0x24f5 + 1 // double-circled 1..10
   if (cp >= 0x3251 && cp <= 0x325f) return cp - 0x3251 + 21 // 21..35
   if (cp >= 0x32b1 && cp <= 0x32bf) return cp - 0x32b1 + 36 // 36..50
   if (cp >= 0x2776 && cp <= 0x277f) return cp - 0x2776 + 1 // black 1..10
@@ -920,7 +924,10 @@ function incrementCount(counts: TextIssueCounts, category: TextIssueCategory, se
 
 export function inspectTextIssues(
   text: string,
-  { buildSegments = true }: { buildSegments?: boolean } = {}
+  {
+    buildSegments = true,
+    options,
+  }: { buildSegments?: boolean; options?: CleanerOptions } = {}
 ): {
   counts: TextIssueCounts
   segments: XraySegment[]
@@ -932,9 +939,10 @@ export function inspectTextIssues(
   let truncated = false
 
   const cps = Array.from(text)
-  const hasAnyHyphenVariant = cps.some((ch) => {
+  const hasAnyHyphenVariant = cps.some((ch, idx) => {
     const cp = ch.codePointAt(0) ?? 0
-    return HYPHEN_VARIANT_NAMES[cp] !== undefined
+    if (HYPHEN_VARIANT_NAMES[cp] !== undefined) return true
+    return cp === 0x30fc && isDigitChar(cps[idx - 1]) && isDigitChar(cps[idx + 1])
   })
   const hasWaveU301c = text.includes('\u301C')
   const hasWaveUff5e = text.includes('\uFF5E')
@@ -989,12 +997,17 @@ export function inspectTextIssues(
       if (isLegitimateEmojiVs16(cps, i)) {
         issue = null
       } else if (isLegitimateCjkIvs(cps, i)) {
+        const willStripIvs = Boolean(
+          options &&
+            options.preset !== 'inspect-only' &&
+            (options.stripCjkIvs || options.convertVariantKanji)
+        )
         issue = {
           category: 'variant-kanji',
           severity: 'info',
           raw: ch,
           codePoint: cpHex,
-          badgeLabel: `[IVS ${cpHex}]`,
+          badgeLabel: willStripIvs ? `[IVS ${cpHex}->除去]` : `[IVS ${cpHex}(維持)]`,
           actionLabel: '漢字異体字セレクタ（標準では維持・一部システム不可）',
         }
       } else {
@@ -1054,23 +1067,33 @@ export function inspectTextIssues(
       }
     } else if (isKangxiRadical(cp)) {
       const target = resolveRadicalToKanji(ch)
+      const willRepair = !options || (options.preset !== 'inspect-only' && options.repairKangxiRadicals)
       issue = {
         category: 'kangxi-radical',
         severity: 'high',
         raw: ch,
         codePoint: cpHex,
-        badgeLabel: target ? `[部首:${ch}->${target}]` : `[部首 ${cpHex}]`,
+        badgeLabel: target
+          ? willRepair
+            ? `[部首:${ch}->${target}]`
+            : `[部首:${ch}(維持)]`
+          : `[部首 ${cpHex}]`,
         actionLabel: '康煕部首（見た目と別コードポイント）',
       }
     } else if (isCjkRadicalSupplement(cp)) {
       const target = resolveRadicalToKanji(ch)
+      const willRepair = !options || (options.preset !== 'inspect-only' && options.repairKangxiRadicals)
       issue = {
         category: 'cjk-radical',
-        severity: 'high',
+        severity: target ? 'high' : 'info',
         raw: ch,
         codePoint: cpHex,
-        badgeLabel: target ? `[部首補助:${ch}->${target}]` : `[部首補助 ${cpHex}]`,
-        actionLabel: 'CJK部首補助',
+        badgeLabel: target
+          ? willRepair
+            ? `[部首補助:${ch}->${target}]`
+            : `[部首補助:${ch}(維持)]`
+          : `[部首補助 ${cpHex}(手動確認)]`,
+        actionLabel: target ? 'CJK部首補助' : 'CJK部首補助（偏旁パーツ）',
       }
     } else if (cp === 0x3099 || cp === 0x309a) {
       issue = {
@@ -1081,13 +1104,28 @@ export function inspectTextIssues(
         badgeLabel: `[結合濁点 ${cpHex}]`,
         actionLabel: 'Mac等NFD分離濁点・半濁点',
       }
-    } else if (HYPHEN_VARIANT_NAMES[cp] && hasAnyHyphenVariant) {
+    } else if (
+      (HYPHEN_VARIANT_NAMES[cp] ||
+        (cp === 0x30fc && isDigitChar(cps[i - 1]) && isDigitChar(cps[i + 1]))) &&
+      hasAnyHyphenVariant
+    ) {
+      const willUnify = Boolean(
+        options &&
+          options.preset !== 'inspect-only' &&
+          options.hyphenTarget === 'ascii-hyphen'
+      )
+      const labelName = HYPHEN_VARIANT_NAMES[cp] || '長音符誤用'
       issue = {
         category: 'hyphen-variant',
         severity: 'info',
         raw: ch,
         codePoint: cpHex,
-        badgeLabel: `[${HYPHEN_VARIANT_NAMES[cp]} ${cpHex}]`,
+        badgeLabel:
+          options && options.preset !== 'inspect-only'
+            ? willUnify
+              ? `[${labelName}->-]`
+              : `[${labelName}(維持)]`
+            : `[${labelName} ${cpHex}]`,
         actionLabel: 'ハイフン・ダッシュ・負号揺れ',
       }
     } else if (hasWaveMix && (cp === 0x301c || cp === 0xff5e)) {
@@ -1101,42 +1139,66 @@ export function inspectTextIssues(
       }
     } else if (VARIANT_KANJI_MAP[ch]) {
       const sjisClass = classifyCp932Char(ch)
+      const willConvert = Boolean(
+        options && options.preset !== 'inspect-only' && options.convertVariantKanji
+      )
       issue = {
         category: 'variant-kanji',
         severity: 'info',
         raw: ch,
         codePoint: cpHex,
-        badgeLabel:
-          sjisClass === 'unencodable'
+        badgeLabel: willConvert
+          ? `[異体字:${ch}->${VARIANT_KANJI_MAP[ch]}]`
+          : sjisClass === 'unencodable'
             ? `[異体字:${ch}/SJIS不可]`
             : `[異体字:${ch}(維持)]`,
         actionLabel: `人名・旧字異体字（新字体候補: ${VARIANT_KANJI_MAP[ch]}）`,
       }
     } else if (ch !== '\n' && ch !== '\r' && ch !== '\t') {
       const sjisClass = classifyCp932Char(ch)
-      if (sjisClass === 'unencodable') {
-        issue = {
-          category: 'sjis-unencodable',
-          severity: 'high',
-          raw: ch,
-          codePoint: cpHex,
-          badgeLabel: `[SJIS不可 ${cpHex}]`,
-          actionLabel: 'Shift_JIS(CP932)変換不能文字',
+      const circledVal = getCircledNumberValue(cp)
+      const platformMapped = PLATFORM_SYMBOL_MAP[ch] || null
+
+      if (sjisClass === 'unencodable' || sjisClass === 'cp932-ext' || circledVal !== null || platformMapped) {
+        let replacement: string | null = null
+        let willConvert = false
+
+        if (circledVal !== null) {
+          if (!options) {
+            replacement = formatCircledNumber(circledVal, 'paren')
+            willConvert = true
+          } else if (options.preset !== 'inspect-only' && options.circledNumberStyle !== 'keep') {
+            replacement = formatCircledNumber(circledVal, options.circledNumberStyle)
+            willConvert = true
+          }
+        } else if (platformMapped) {
+          if (!options || (options.preset !== 'inspect-only' && options.expandPlatformSymbols)) {
+            replacement = platformMapped
+            willConvert = true
+          }
         }
-      } else if (sjisClass === 'cp932-ext') {
-        const replacement =
-          getCircledNumberValue(cp) !== null
-            ? formatCircledNumber(getCircledNumberValue(cp)!, 'paren')
-            : PLATFORM_SYMBOL_MAP[ch] || null
-        issue = {
-          category: 'cp932-ext',
-          severity: 'medium',
-          raw: ch,
-          codePoint: cpHex,
-          badgeLabel: replacement
-            ? `[機種依存:${ch}->${replacement}]`
-            : `[機種依存 ${cpHex}]`,
-          actionLabel: 'CP932拡張・機種依存文字（JIS X 0208外）',
+
+        if (sjisClass === 'unencodable' && !willConvert) {
+          issue = {
+            category: 'sjis-unencodable',
+            severity: 'high',
+            raw: ch,
+            codePoint: cpHex,
+            badgeLabel: `[SJIS不可 ${cpHex}]`,
+            actionLabel: 'Shift_JIS(CP932)変換不能文字',
+          }
+        } else {
+          issue = {
+            category: sjisClass === 'unencodable' ? 'sjis-unencodable' : 'cp932-ext',
+            severity: sjisClass === 'unencodable' ? 'high' : 'medium',
+            raw: ch,
+            codePoint: cpHex,
+            badgeLabel:
+              willConvert && replacement
+                ? `[機種依存:${ch}->${replacement}]`
+                : `[機種依存:${ch}(維持)]`,
+            actionLabel: 'CP932拡張・機種依存文字（JIS X 0208外）',
+          }
         }
       }
     }
@@ -1180,6 +1242,16 @@ function mergeMacNfdCombining(text: string): { text: string; mergedCount: number
       cp === 0x3099 || cp === 0x309a || (cp >= 0x0300 && cp <= 0x036f)
     if (isTargetCombiner && out.length > 0) {
       const prev = out[out.length - 1]
+      if (
+        (cp === 0x3099 || cp === 0x309a) &&
+        HALFWIDTH_KANA_SINGLE_MAP[prev] &&
+        prev !== '\uFF9E' &&
+        prev !== '\uFF9F'
+      ) {
+        out.push(cp === 0x3099 ? '\uFF9E' : '\uFF9F')
+        mergedCount += 1
+        continue
+      }
       const combined = (prev + ch).normalize('NFC')
       if (Array.from(combined).length === 1 && combined !== prev) {
         out[out.length - 1] = combined
@@ -1228,7 +1300,10 @@ export function cleanText(
   options: CleanerOptions
 ): TextCleanResult {
   const beforeMetrics = computeTextMetrics(input, options.newlineStyle)
-  const beforeInspection = inspectTextIssues(input, { buildSegments: true })
+  const beforeInspection = inspectTextIssues(input, {
+    buildSegments: true,
+    options,
+  })
 
   const summary: TextCleanSummary = {
     totalReplacements: 0,
@@ -1243,12 +1318,34 @@ export function cleanText(
     mergedNfdCount: 0,
   }
 
+  const changeMap = new Map<string, TextChangeItem>()
+  const recordChange = (
+    category: TextChangeItem['category'],
+    beforeLabel: string,
+    afterLabel: string,
+    delta = 1
+  ) => {
+    const key = `${category}::${beforeLabel}::${afterLabel}`
+    const existing = changeMap.get(key)
+    if (existing) {
+      existing.count += delta
+    } else {
+      changeMap.set(key, {
+        category,
+        beforeLabel,
+        afterLabel,
+        count: delta,
+      })
+    }
+  }
+
   if (options.preset === 'inspect-only') {
     return {
       cleanedText: input,
       beforeMetrics,
       afterMetrics: beforeMetrics,
       summary,
+      changeItems: [],
       beforeIssueCounts: beforeInspection.counts,
       afterIssueCounts: beforeInspection.counts,
       xraySegments: beforeInspection.segments,
@@ -1266,9 +1363,16 @@ export function cleanText(
     for (let i = 0; i < cps1.length; i++) {
       const ch = cps1[i]
       const cp = ch.codePointAt(0) ?? 0
+      const cpHex = formatCodePointHex(cp)
       if (options.removeInvisibleControls) {
-        if (BIDI_CONTROL_NAMES[cp] || (cp >= 0xe0000 && cp <= 0xe007f)) {
+        if (BIDI_CONTROL_NAMES[cp]) {
           summary.removedInvisibleCount += 1
+          recordChange('invisible', `[${BIDI_CONTROL_NAMES[cp]} ${cpHex}]`, '削除')
+          continue
+        }
+        if (cp >= 0xe0000 && cp <= 0xe007f) {
+          summary.removedInvisibleCount += 1
+          recordChange('invisible', `[TAG ${cpHex}]`, '削除')
           continue
         }
         if (isVariationSelector(cp)) {
@@ -1279,17 +1383,20 @@ export function cleanText(
           if (isLegitimateCjkIvs(cps1, i)) {
             if (shouldStripCjkIvs) {
               summary.removedInvisibleCount += 1
+              recordChange('invisible', `[IVS ${cpHex}]`, '除去')
               continue
             }
             out1.push(ch)
             continue
           }
           summary.removedInvisibleCount += 1
+          recordChange('invisible', `[VS ${cpHex}]`, '削除')
           continue
         }
         if (ZERO_WIDTH_NAMES[cp]) {
           if (!(cp === 0x200d && isLegitimateEmojiZwj(cps1, i))) {
             summary.removedInvisibleCount += 1
+            recordChange('invisible', `[${ZERO_WIDTH_NAMES[cp]} ${cpHex}]`, '削除')
             continue
           }
         }
@@ -1300,15 +1407,18 @@ export function cleanText(
           cp !== 0x0d
         ) {
           summary.removedInvisibleCount += 1
+          recordChange('invisible', `[CTRL ${cpHex}]`, '削除')
           continue
         }
         if (cp === 0x2028 || cp === 0x2029) {
           out1.push('\n')
           summary.removedInvisibleCount += 1
+          recordChange('invisible', `[${cp === 0x2028 ? 'LS' : 'PS'} ${cpHex}]`, '改行へ統一')
           continue
         }
       } else if (shouldStripCjkIvs && isLegitimateCjkIvs(cps1, i)) {
         summary.removedInvisibleCount += 1
+        recordChange('invisible', `[IVS ${cpHex}]`, '除去')
         continue
       }
       out1.push(ch)
@@ -1325,11 +1435,13 @@ export function cleanText(
       if (options.normalizeExoticSpaces && EXOTIC_SPACE_NAMES[cp]) {
         out2.push(' ')
         summary.normalizedSpaceCount += 1
+        recordChange('space', `[${EXOTIC_SPACE_NAMES[cp]} ${formatCodePointHex(cp)}]`, '半角空白')
         continue
       }
       if (options.fullwidthSpaceToHalfwidth && cp === 0x3000) {
         out2.push(' ')
         summary.normalizedSpaceCount += 1
+        recordChange('space', '全角空白(U+3000)', '半角空白')
         continue
       }
       out2.push(ch)
@@ -1346,6 +1458,11 @@ export function cleanText(
       if (resolvedRadical && resolvedRadical !== ch) {
         out3.push(resolvedRadical)
         summary.repairedRadicalCount += 1
+        recordChange(
+          'radical',
+          `${ch}(${formatCodePointHex(ch.codePointAt(0) ?? 0)})`,
+          resolvedRadical
+        )
         continue
       }
       out3.push(ch)
@@ -1361,6 +1478,7 @@ export function cleanText(
       if (VARIANT_KANJI_MAP[ch]) {
         out4.push(VARIANT_KANJI_MAP[ch])
         summary.convertedVariantKanjiCount += 1
+        recordChange('variant-kanji', ch, VARIANT_KANJI_MAP[ch])
         continue
       }
       out4.push(ch)
@@ -1377,14 +1495,18 @@ export function cleanText(
       if (options.circledNumberStyle !== 'keep') {
         const circledVal = getCircledNumberValue(cp)
         if (circledVal !== null) {
-          out5.push(formatCircledNumber(circledVal, options.circledNumberStyle))
+          const formatted = formatCircledNumber(circledVal, options.circledNumberStyle)
+          out5.push(formatted)
           summary.expandedSymbolCount += 1
+          recordChange('platform-symbol', ch, formatted)
           continue
         }
       }
       if (options.expandPlatformSymbols && PLATFORM_SYMBOL_MAP[ch]) {
-        out5.push(PLATFORM_SYMBOL_MAP[ch])
+        const mapped = PLATFORM_SYMBOL_MAP[ch]
+        out5.push(mapped)
         summary.expandedSymbolCount += 1
+        recordChange('platform-symbol', ch, mapped)
         continue
       }
       out5.push(ch)
@@ -1392,43 +1514,49 @@ export function cleanText(
     working = out5.join('')
   }
 
-  // Pass 6: 半角カナ ⇔ 全角カナ変換（結合濁点合成の前に実施）
+  // Pass 6: Mac NFD 結合濁点・半濁点合成（カナ幅変換の前に適用し全角/半角いずれの変換でも無破損・冪等性を保証）
+  if (options.normalizeMacNfd) {
+    const nfdRes = mergeMacNfdCombining(working)
+    working = nfdRes.text
+    summary.mergedNfdCount = nfdRes.mergedCount
+    if (nfdRes.mergedCount > 0) {
+      recordChange('nfd', '分離濁点(NFD)', 'NFC合成', nfdRes.mergedCount)
+    }
+  }
+
+  // Pass 7: 半角カナ ⇔ 全角カナ変換
   if (options.katakanaWidth !== 'keep') {
-    const cps6 = Array.from(working)
-    const out6: string[] = []
-    for (let i = 0; i < cps6.length; i++) {
-      const ch = cps6[i]
+    const cps7 = Array.from(working)
+    const out7: string[] = []
+    for (let i = 0; i < cps7.length; i++) {
+      const ch = cps7[i]
       if (options.katakanaWidth === 'fullwidth') {
-        const next = cps6[i + 1]
+        const next = cps7[i + 1]
         if (next && HALFWIDTH_KANA_PAIR_MAP[ch + next]) {
-          out6.push(HALFWIDTH_KANA_PAIR_MAP[ch + next])
+          out7.push(HALFWIDTH_KANA_PAIR_MAP[ch + next])
           summary.convertedWidthCount += 1
+          recordChange('width', '半角ｶﾅ', '全角カナ')
           i += 1
           continue
         }
         if (HALFWIDTH_KANA_SINGLE_MAP[ch]) {
-          out6.push(HALFWIDTH_KANA_SINGLE_MAP[ch])
+          out7.push(HALFWIDTH_KANA_SINGLE_MAP[ch])
           summary.convertedWidthCount += 1
+          recordChange('width', '半角ｶﾅ', '全角カナ')
           continue
         }
       } else if (
         options.katakanaWidth === 'halfwidth' &&
         FULLWIDTH_TO_HALFWIDTH_KANA_MAP[ch]
       ) {
-        out6.push(FULLWIDTH_TO_HALFWIDTH_KANA_MAP[ch])
+        out7.push(FULLWIDTH_TO_HALFWIDTH_KANA_MAP[ch])
         summary.convertedWidthCount += 1
+        recordChange('width', '全角カナ', '半角ｶﾅ')
         continue
       }
-      out6.push(ch)
+      out7.push(ch)
     }
-    working = out6.join('')
-  }
-
-  // Pass 7: Mac NFD 結合濁点・半濁点合成（半角カナ変換後に適用し冪等性を保証）
-  if (options.normalizeMacNfd) {
-    const nfdRes = mergeMacNfdCombining(working)
-    working = nfdRes.text
-    summary.mergedNfdCount = nfdRes.mergedCount
+    working = out7.join('')
   }
 
   // Pass 8: 波ダッシュ・ハイフン（数字間長音符含む）・スマートクォート・英数字幅統一
@@ -1447,11 +1575,13 @@ export function cleanText(
       if (options.waveDashTarget === 'u301c' && cp === 0xff5e) {
         out8.push('\u301C')
         summary.unifiedWaveDashCount += 1
+        recordChange('wave-dash', '全角チルダ(U+FF5E)', '波ダッシュ(U+301C)')
         continue
       }
       if (options.waveDashTarget === 'uff5e' && cp === 0x301c) {
         out8.push('\uFF5E')
         summary.unifiedWaveDashCount += 1
+        recordChange('wave-dash', '波ダッシュ(U+301C)', '全角チルダ(U+FF5E)')
         continue
       }
 
@@ -1459,6 +1589,7 @@ export function cleanText(
         if (HYPHEN_VARIANT_NAMES[cp]) {
           out8.push('-')
           summary.unifiedHyphenCount += 1
+          recordChange('hyphen', 'ハイフン揺れ', '-')
           continue
         }
         if (
@@ -1468,6 +1599,7 @@ export function cleanText(
         ) {
           out8.push('-')
           summary.unifiedHyphenCount += 1
+          recordChange('hyphen', '数字間長音符(ー)', '-')
           continue
         }
       }
@@ -1476,11 +1608,13 @@ export function cleanText(
         if (cp === 0x201c || cp === 0x201d) {
           out8.push('"')
           summary.convertedWidthCount += 1
+          recordChange('width', 'スマート引用符(“”)', '"')
           continue
         }
         if (cp === 0x2018 || cp === 0x2019) {
           out8.push("'")
           summary.convertedWidthCount += 1
+          recordChange('width', 'スマート引用符(‘’)', "'")
           continue
         }
       }
@@ -1490,6 +1624,7 @@ export function cleanText(
         if (converted !== ch) {
           out8.push(converted)
           summary.convertedWidthCount += 1
+          recordChange('width', '全角英数', '半角英数')
           continue
         }
       } else if (options.alphanumericWidth === 'fullwidth') {
@@ -1497,6 +1632,7 @@ export function cleanText(
         if (converted !== ch) {
           out8.push(converted)
           summary.convertedWidthCount += 1
+          recordChange('width', '半角英数', '全角英数')
           continue
         }
       }
@@ -1507,22 +1643,43 @@ export function cleanText(
   }
 
   let cleanedText = working
+  let whitespaceFormatCount = 0
 
   if (options.trimLineEndSpaces) {
+    const beforeTrim = cleanedText
     cleanedText = cleanedText
       .split('\n')
       .map((line) => line.replace(/[ \t]+(\r?)$/, '$1'))
       .join('\n')
+    if (cleanedText !== beforeTrim) {
+      whitespaceFormatCount += 1
+      recordChange('whitespace-format', '行末空白', '削除')
+    }
   }
 
   if (options.collapseBlankLines) {
+    const beforeCollapse = cleanedText
     cleanedText = cleanedText.replace(/(?:\r?\n){3,}/g, '\n\n')
+    if (cleanedText !== beforeCollapse) {
+      whitespaceFormatCount += 1
+      recordChange('whitespace-format', '連続空行', '圧縮')
+    }
   }
 
   if (options.newlineStyle === 'lf') {
+    const beforeNl = cleanedText
     cleanedText = cleanedText.replace(/\r\n?/g, '\n')
+    if (cleanedText !== beforeNl) {
+      whitespaceFormatCount += 1
+      recordChange('whitespace-format', '改行(CRLF/CR)', 'LF')
+    }
   } else if (options.newlineStyle === 'crlf') {
+    const beforeNl = cleanedText
     cleanedText = cleanedText.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n')
+    if (cleanedText !== beforeNl) {
+      whitespaceFormatCount += 1
+      recordChange('whitespace-format', '改行(LF/CR)', 'CRLF')
+    }
   }
 
   summary.totalReplacements =
@@ -1534,16 +1691,21 @@ export function cleanText(
     summary.unifiedHyphenCount +
     summary.unifiedWaveDashCount +
     summary.convertedVariantKanjiCount +
-    summary.mergedNfdCount
+    summary.mergedNfdCount +
+    whitespaceFormatCount
 
   const afterMetrics = computeTextMetrics(cleanedText, options.newlineStyle)
-  const afterInspection = inspectTextIssues(cleanedText, { buildSegments: false })
+  const afterInspection = inspectTextIssues(cleanedText, {
+    buildSegments: false,
+    options,
+  })
 
   return {
     cleanedText,
     beforeMetrics,
     afterMetrics,
     summary,
+    changeItems: Array.from(changeMap.values()),
     beforeIssueCounts: beforeInspection.counts,
     afterIssueCounts: afterInspection.counts,
     xraySegments: beforeInspection.segments,

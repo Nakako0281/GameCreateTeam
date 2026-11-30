@@ -20,7 +20,6 @@ const CANARY_SECRETS = [
   '株式会社カナリア機密工業',
   '機密太郎',
   '090-9911-2233',
-  'CANARY_LLM_PROMPT_CONFIDENTIAL_7744',
   'hanako@example.co.jp',
   'ichiro@example.co.jp',
   'misaki@example.co.jp',
@@ -175,7 +174,7 @@ async function setupAdSandbox(page: Page) {
   }
 }
 
-test('proves zero input data leakage across all 11 tools even when AdSense and GA4 scripts are enabled', async ({
+test('proves zero input data leakage across all 10 tools even when AdSense and GA4 scripts are enabled', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -210,16 +209,7 @@ test('proves zero input data leakage across all 11 tools even when AdSense and G
   expect(piiMasked).not.toContain('canary-pii-9911@secret-corp.example')
   await sandbox.snapshotDataLayer('/tools/ai-pii-masker/')
 
-  // 2. LLM Cost Calculator
-  await page.goto('/tools/llm-cost-calculator/', { waitUntil: 'networkidle' })
-  await page
-    .locator('#llm-prompt-input')
-    .fill('CANARY_LLM_PROMPT_CONFIDENTIAL_7744 システム要件定義プロンプト検証')
-  const tokensText = await page.getByTestId('effective-input-tokens').textContent()
-  expect(Number((tokensText || '0').replace(/,/g, ''))).toBeGreaterThan(10)
-  await sandbox.snapshotDataLayer('/tools/llm-cost-calculator/')
-
-  // 3. CSV Encoding Fixer
+  // 2. CSV Encoding Fixer
   await page.goto('/tools/csv-encoding-fixer/', { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: 'Shift-JIS サンプルCSVを試す' }).click()
   await expect(page.getByText('佐藤 花子')).toBeVisible()
