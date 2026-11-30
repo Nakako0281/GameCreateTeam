@@ -2,15 +2,15 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-11-29
-- **運用フェーズ**: `Phase 2 公開準備進行・Wave 3 第3弾完了（計11ツール dev統合中／temotobox.com は 2026-12-07 取得予定）`
+- **最終更新日**: 2026-11-30
+- **運用フェーズ**: `Phase 2 公開準備進行・Wave 3 第3弾完了（計11ツール dev統合中／temotobox.com は 2026-11-30 前倒し取得・接続へ移行）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
 - **テスト環境URL**: Cloudflare Workers / Pages（`*.workers.dev`・`*.pages.dev` ともに `X-Robots-Tag: noindex, nofollow` 保護済み、`PUBLIC_NOINDEX=true` でバナー・meta制御可）
-- **本番URL**: 未公開（取得対象ドメイン **`temotobox.com`**（すべて小文字）確定・Canonical/Sitemap 自動 `https://temotobox.com` 化済／**Issue #32 人間コメント合意により他個人開発ドメインと更新日を揃え `2026-12-07` に購入・接続予定、12/07まで催促リマインド停止**）
-- **AdSense状態**: 未申請（2026-12-07 独自ドメイン公開後、12月中旬の初回申請目標に向け準備進行）
-- **GA4 / GSC接続**: 未接続（2026-12-07 独自ドメイン購入＆本番デプロイ時に設定）
+- **本番URL**: 未公開（取得対象ドメイン **`temotobox.com`**（すべて小文字・ハイフン無し）確定・Canonical/Sitemap 自動 `https://temotobox.com` 化済／**当初予定の `2026-12-07` から 7 日前倒しし `2026-11-30` に Cloudflare Registrar で購入・接続へ移行**）
+- **AdSense状態**: 未申請（`temotobox.com` 本番公開・GSCインデックス登録開始を確認次第、12月上旬〜中旬に初回申請予定）
+- **GA4 / GSC接続**: 未接続（`2026-11-30` 独自ドメイン購入＆本番接続に合わせて GSC 登録・サイトマップ送信を実施、GA4は同時または後追い設定可）
 
 ---
 
@@ -46,12 +46,12 @@
 - **ガバナンス ＆ 3層ハーネス（`ADR-005` / L-15 / #55 / #56）**: `.agents/hooks.json`（`SessionStart` 乖離警告、`PreToolUse` の `main`/`dev` 直操作 `deny` ＆ 保護ファイル/`main` PR `force_ask`）、`ops_github.mjs`（`status` の `branch_sync`・`create-pr` の `main`/連鎖ガード・`ready-pr` の `.github/pull_request_template.md` 必須見出し/PC・モバイル自己受け入れ証跡/料金一次ソースURL検証）、`.github/workflows/ci.yml`（`base_ref=main` サーバーゲート）を標準装備。常時読み込みルールも純減完了（Issue #56 クローズ済み）。
 - **ブランチ同期状態**: PR #74 により PR #71 マージコミットの `main ➔ dev` 履歴同期は完了済み（`main_ahead_by = 0`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
-  - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — ブランド名 `TemotoBox`・取得対象ドメイン **`temotobox.com`**（すべて小文字・ADR-004）で確定。**他個人開発ドメインとの更新時期統一のため `2026-12-07` に Cloudflare Registrar で購入・接続予定（Issue #32 人間コメント合意済み・`2026-12-07` まで催促リマインド停止）**
+  - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — ブランド名 `TemotoBox`・取得対象ドメイン **`temotobox.com`**（すべて小文字・ハイフン無し・ADR-004）で確定。**当初予定の `2026-12-07` から 7 日前倒しし、`2026-11-30` に Cloudflare Registrar で購入・接続へ変更（`12/07` までのリマインド停止解除）**
   - Issue #33 `[AI] Wave 2（第2弾4ツール）の実装` (`owner:ai`, `status:done`, **4/4 `dev` マージ＆クローズ完了**)
   - Issue #57 `[AI] PIIマスカーの検出率ベンチマーク・往復property test・検出漏れ注意表示` (`owner:ai`, `status:done`, クローズ済み)
   - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **3/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 実装済み、残1本 `regex-tester-jp` を次セッションで実装し M1 全12ツール完成予定)
-- **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 合意スケジュール: `2026-12-07` ドメイン公開・12月中旬申請)**:
-  - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`2026-12-07` の `temotobox.com` 疎通後に1本目から公開予定、12/07までリマインド停止)
+- **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 改定スケジュール: `2026-11-30` ドメイン前倒し公開・12月上旬〜中旬申請)**:
+  - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`2026-11-30` の `temotobox.com` 本番疎通後に1本目から順次公開予定)
 - **その他 AI運用・品質強化バックログ**:
   - 対応完了・クローズ済み: Issue #79（PR #81 で完了クローズ）、#55（PR #81 で完了クローズ）、#56（ルール肥大化対策クローズ完了）
   - 監視継続中（12/1 切替後クローズ予定）: Issue #83（`dev` では PR #81 で `PRICING_LAST_VERIFIED = '2026-11-27'` ＆ `gemini-4-argon` の `scheduledPricing` 設定済み。11/30 導入価格期限前の重複自動起票抑止のため 12/1 ベースライン昇格までオープン維持）
@@ -62,5 +62,5 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **Wave 3 ラスト1ツール（#34 優先④ `regex-tester-jp` で初期12ツール完遂）・品質衛生スライス2（#59）・保護ファイル承認バッチ（#75）**: `2026-12-05` の M1 期限および `2026-12-07` の本番ドメイン取得日に向け、Wave 3 最終1ツール（#34 `regex-tester-jp`）、E2E分割・アクセシビリティ検査（#59 スライス2）、および保護対象ワークフロー改善（#75・人間承認スライス）を推進する（※ Issue #32・#66 は `2026-12-07` ドメイン購入予定合意済みのため期日前のリマインド不要）。
-2. **`2026-12-07` ドメイン取得・本番リリース ＆ 記事公開（#32 Track A ＋ #66 ＋ #68）**: 12/7 の `temotobox.com`（小文字）購入に合わせ、最新ツール統合済み `dev ➔ main` リリースPR作成、GSC/GA4登録、および Zenn/Qiita/X 技術記事公開（#66）を実施する。
+1. **`2026-11-30` ドメイン前倒し取得・本番リリース同期 ＆ 記事公開（#32 Track A ＋ `dev ➔ main` 11ツール統合リリース ＋ #66）**: `temotobox.com`（小文字）の Cloudflare Registrar 購入・Pages Custom Domain 接続・GSC サイトマップ送信（#32）に合わせ、人間合意のもと最新11ツール統合済みの `dev ➔ main` リリースPR作成・本番反映、および疎通確認後の Zenn/Qiita/X 技術記事公開（#66）を推進する。
+2. **Wave 3 ラスト1ツール（#34 優先④ `regex-tester-jp` で初期12ツール完遂）・12/1 料金ベースライン切替確認（#83）・品質衛生スライス2（#59）・保護ファイル承認バッチ（#75）**: `2026-12-05` の M1 期限に向け、Wave 3 最終1ツール（#34 `regex-tester-jp`）、12/1 以降の `gemini-4-argon` 価格切替一次ソース確認と #83 クローズ、E2E分割・アクセシビリティ検査（#59 スライス2）、および保護対象ワークフロー改善（#75）を順次完遂する。
