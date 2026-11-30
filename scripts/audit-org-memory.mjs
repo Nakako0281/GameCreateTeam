@@ -142,6 +142,12 @@ export function auditPublishedToolSync(root = process.cwd()) {
 
   for (const slug of plannedSlugs) {
     const needle = `/tools/${slug}/`
+    const activePage = path.join(root, 'src', 'pages', 'tools', `${slug}.astro`)
+    if (fs.existsSync(activePage)) {
+      errors.push(
+        `[ToolSync] Planned (unpublished) tool "${slug}" must not have active route src/pages/tools/${slug}.astro`
+      )
+    }
     for (const rel of LIVE_ONLY_TOOL_TARGETS) {
       const content = fileContents.get(rel)
       if (content !== undefined && content.includes(needle)) {
@@ -302,6 +308,7 @@ export function runOrgMemoryAudit({
   root = process.cwd(),
   docsOnly = false,
   timeSensitive = false,
+  forceTimeSensitivePricing = false,
   now = new Date(),
 } = {}) {
   const errors = []
@@ -657,7 +664,9 @@ export function runOrgMemoryAudit({
     )
   }
 
-  // LLM料金データ構造（決定的）＆ 時刻依存鮮度/改定日チェック（--time-sensitive のみエラー）
+  // LLM料金データ構造（決定的）＆ 時刻依存鮮度/改定日チェック（公開中または明示強制時のみ鮮度/期限警告を発火）
+  const enforcePricingFreshness =
+    forceTimeSensitivePricing || publishedSlugs.includes('llm-cost-calculator')
   const pricingFile = path.join(root, 'src', 'data', 'llm-pricing.ts')
   const pricingText = fs.readFileSync(pricingFile, 'utf-8')
   const verifiedMatch = pricingText.match(
@@ -671,7 +680,7 @@ export function runOrgMemoryAudit({
     errors.push(
       `[Pricing] Invalid PRICING_LAST_VERIFIED date: ${verifiedMatch[1]}`
     )
-  } else {
+  } else if (enforcePricingFreshness) {
     const verifiedDate = new Date(`${verifiedMatch[1]}T00:00:00Z`)
     const ageDays = (nowMs - verifiedDate.getTime()) / (1000 * 60 * 60 * 24)
     if (ageDays < -1) {
@@ -790,7 +799,7 @@ export function runOrgMemoryAudit({
         errors.push(
           `[Pricing] Model "${id}" has invalid priceEffectiveUntil date: ${untilStr}`
         )
-      } else {
+      } else if (enforcePricingFreshness) {
         const expiryMs = new Date(`${untilStr}T23:59:59Z`).getTime()
         const msRemaining = expiryMs - nowMs
         if (msRemaining < 0) {

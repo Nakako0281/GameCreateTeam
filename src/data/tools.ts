@@ -57,7 +57,7 @@ export const TOOLS: ToolDefinition[] = [
       '日本語テキストやコードを即時トークン推定し、主要モデルのAPI月額費用・Prompt Caching・Batch割引と性能ベンチマーク（パレート散布図・棒グラフ）を一括比較します。',
     category: 'ai-security',
     categoryLabel: 'AIコスト・性能試算',
-    status: 'published',
+    status: 'planned',
     wave: 1,
     keywords: [
       'LLM API 料金比較',

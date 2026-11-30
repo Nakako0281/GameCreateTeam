@@ -17,6 +17,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       root: REPO_ROOT,
       docsOnly: true,
       timeSensitive: true,
+      forceTimeSensitivePricing: true,
       now: '2026-11-27T12:00:00Z',
     })
     expect(res.errors).toEqual([])
@@ -30,6 +31,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       root: REPO_ROOT,
       docsOnly: true,
       timeSensitive: true,
+      forceTimeSensitivePricing: true,
       now: '2026-11-28T00:00:00Z',
     })
     expect(res.errors).toEqual([])
@@ -45,6 +47,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       root: REPO_ROOT,
       docsOnly: true,
       timeSensitive: false,
+      forceTimeSensitivePricing: true,
       now: '2026-12-01T00:00:00Z',
     })
     expect(deterministic.errors).toEqual([])
@@ -61,6 +64,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       root: REPO_ROOT,
       docsOnly: true,
       timeSensitive: true,
+      forceTimeSensitivePricing: true,
       now: '2026-12-01T00:00:00Z',
     })
     expect(
@@ -75,6 +79,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       root: REPO_ROOT,
       docsOnly: true,
       timeSensitive: false,
+      forceTimeSensitivePricing: true,
       now: '2027-01-15T00:00:00Z',
     })
     expect(deterministic.errors).toEqual([])
@@ -88,6 +93,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       root: REPO_ROOT,
       docsOnly: true,
       timeSensitive: true,
+      forceTimeSensitivePricing: true,
       now: '2027-01-15T00:00:00Z',
     })
     expect(
@@ -99,6 +105,19 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     expect(
       timeSensitive.errors.some((e) => e.includes('gemini-3-8-flash'))
     ).toBe(true)
+  })
+
+  it('suppresses pricing freshness alerts when llm-cost-calculator is temporarily planned (#88, #83)', () => {
+    const suspendedRes = runOrgMemoryAudit({
+      root: REPO_ROOT,
+      docsOnly: true,
+      timeSensitive: true,
+      now: '2026-12-15T00:00:00Z',
+    })
+    expect(suspendedRes.errors).toEqual([])
+    expect(
+      suspendedRes.warnings.some((w) => w.includes('[Pricing Warning]'))
+    ).toBe(false)
   })
 
   it('enforces always-on rule line budget as a non-blocking soft warning and keeps repo under budget', () => {

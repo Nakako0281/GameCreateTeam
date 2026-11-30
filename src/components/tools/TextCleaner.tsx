@@ -25,9 +25,9 @@ import {
 } from '../../lib/tools/text-cleaner'
 
 const PRESET_BUTTONS: { id: CleanerPreset; label: string; hint: string }[] = [
-  { id: 'standard', label: '標準クリーン', hint: '不可視文字・康煕部首のみ安全除去' },
-  { id: 'form-csv', label: 'フォーム・CSV提出', hint: '機種依存展開・半角英数・全角カナ・ハイフン統一' },
-  { id: 'ai-code', label: 'AI・コード前処理', hint: '不可視除去・NBSP・クォート・LF統一' },
+  { id: 'form-csv', label: 'フォーム・CSV提出', hint: '機種依存展開・半角英数・全角カナ・ハイフン統一（人名異体字は保護）' },
+  { id: 'standard', label: '不可視・部首のみ', hint: '見た目を変えずゼロ幅文字・康煕部首・NFD濁点のみ安全除去' },
+  { id: 'ai-code', label: 'AI・コード前処理', hint: '不可視除去・NBSP・スマート引用符・LF統一' },
   { id: 'inspect-only', label: '検査のみ', hint: '無変換で問題箇所と文字数を可視化' },
 ]
 
@@ -48,10 +48,25 @@ function severityBadgeClass(severity: TextIssueSeverity): string {
 export default function TextCleaner() {
   const [sourceText, setSourceText] = useState('')
   const [options, setOptions] = useState<CleanerOptions>(() =>
-    getPresetOptions('standard')
+    getPresetOptions('form-csv')
   )
   const [metricNewlineMode, setMetricNewlineMode] = useState<NewlineStyle>('preserve')
   const [copied, setCopied] = useState(false)
+
+  const isCustomModified = useMemo(() => {
+    const base = getPresetOptions(options.preset)
+    return (
+      options.fullwidthSpaceToHalfwidth !== base.fullwidthSpaceToHalfwidth ||
+      options.waveDashTarget !== base.waveDashTarget ||
+      options.alphanumericWidth !== base.alphanumericWidth ||
+      options.katakanaWidth !== base.katakanaWidth ||
+      options.circledNumberStyle !== base.circledNumberStyle ||
+      options.expandPlatformSymbols !== base.expandPlatformSymbols ||
+      options.hyphenTarget !== base.hyphenTarget ||
+      options.collapseBlankLines !== base.collapseBlankLines ||
+      options.newlineStyle !== base.newlineStyle
+    )
+  }, [options])
 
   const effectiveOptions = useMemo<CleanerOptions>(() => {
     if (options.preset === 'inspect-only') {
@@ -145,7 +160,7 @@ export default function TextCleaner() {
           className="flex flex-wrap items-center gap-1.5"
         >
           {PRESET_BUTTONS.map((p) => {
-            const active = options.preset === p.id
+            const active = options.preset === p.id && !isCustomModified
             return (
               <button
                 key={p.id}
@@ -156,10 +171,13 @@ export default function TextCleaner() {
                 className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-sky-50'
+                    : options.preset === p.id && isCustomModified
+                      ? 'border-sky-400 bg-sky-50 text-sky-900'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-sky-50'
                 }`}
               >
                 {p.label}
+                {options.preset === p.id && isCustomModified ? ' (調整中)' : ''}
               </button>
             )
           })}
@@ -313,6 +331,36 @@ export default function TextCleaner() {
           />
         </div>
       </div>
+
+      {/* 3.5 Before -> After 変換・除去内訳ストリップ */}
+      {hasInput && (result.changeItems.length > 0 || result.afterIssueCounts.variantKanji > 0) && (
+        <div
+          data-testid="cleaner-change-list"
+          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3 py-2 text-[11px]"
+        >
+          <span className="font-bold text-emerald-900">
+            {result.changeItems.length > 0 ? '変更内訳:' : '保護対象:'}
+          </span>
+          {result.changeItems.map((item, idx) => (
+            <span
+              key={`${item.category}-${item.beforeLabel}-${idx}`}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 font-mono text-slate-800 shadow-2xs"
+            >
+              <span className="font-semibold text-rose-700">{item.beforeLabel}</span>
+              <span className="text-slate-400">&rarr;</span>
+              <span className="font-semibold text-emerald-700">{item.afterLabel}</span>
+              {item.count > 1 && (
+                <span className="text-[10px] text-slate-500">&times;{item.count}</span>
+              )}
+            </span>
+          ))}
+          {!options.convertVariantKanji && result.afterIssueCounts.variantKanji > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-sky-900">
+              保護維持: 人名・旧字異体字 {result.afterIssueCounts.variantKanji}件
+            </span>
+          )}
+        </div>
+      )}
 
       {/* 4. スリム文字数・バイト数ストリップ */}
       <div data-testid="cleaner-metrics-strip" className="space-y-1.5">

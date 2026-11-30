@@ -809,17 +809,24 @@ export function generateSecurePassword(
   if (opts.mode === 'grouped') {
     const groupCount = Math.min(8, Math.max(3, Math.trunc(opts.groupCount || 4)))
     const groupSize = Math.min(6, Math.max(3, Math.trunc(opts.groupSize || 4)))
-    const pool = filterAmbiguous(
-      UPPERCASE_CHARS + LOWERCASE_CHARS + DIGIT_CHARS,
-      true
-    )
+    const totalLen = groupCount * groupSize
+    const upperPool = filterAmbiguous(UPPERCASE_CHARS, true)
+    const lowerPool = filterAmbiguous(LOWERCASE_CHARS, true)
+    const digitPool = filterAmbiguous(DIGIT_CHARS, true)
+    const pool = upperPool + lowerPool + digitPool
+    const flatChars: string[] = []
+    for (const s of [upperPool, lowerPool, digitPool]) {
+      if (flatChars.length < totalLen) {
+        flatChars.push(s[randomIntUnbiased(s.length, randomSource)])
+      }
+    }
+    while (flatChars.length < totalLen) {
+      flatChars.push(pool[randomIntUnbiased(pool.length, randomSource)])
+    }
+    shuffleInPlace(flatChars, randomSource)
     const groups: string[] = []
     for (let g = 0; g < groupCount; g++) {
-      let chunk = ''
-      for (let i = 0; i < groupSize; i++) {
-        chunk += pool[randomIntUnbiased(pool.length, randomSource)]
-      }
-      groups.push(chunk)
+      groups.push(flatChars.slice(g * groupSize, (g + 1) * groupSize).join(''))
     }
     return groups.join('-')
   }
@@ -1199,7 +1206,9 @@ export function analyzePasswordStrength(
   // 英単語区切りパスフレーズ（例: 4語以上の英字単語のハイフン・ピリオド・スペース連結）の適切な評価
   // ※ k7m9-p4x2-w8n3-q5v6 のようなランダム英数字区切りキーは文字単位エントロピーを維持する
   const delimitedParts = asciiJoined.split(/[-._ ]+/).filter((p) => p.length >= 2)
-  const alphaWordParts = delimitedParts.filter((p) => /^[A-Za-z]{3,}$/.test(p))
+  const alphaWordParts = delimitedParts.filter((p) =>
+    /^(?:[a-z]{3,}|[A-Z][a-z]{2,})$/.test(p)
+  )
   const mixedAlnumChunks = delimitedParts.filter(
     (p) => /[A-Za-z]/.test(p) && /\d/.test(p)
   )

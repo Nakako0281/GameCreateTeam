@@ -99,13 +99,13 @@ describe('text-cleaner pure logic', () => {
     expect(res.cleanedText).toBe('\u30AC\u30AE\u30B0\u30D1\u30F4 \u30FA \u300C\u30C6\u30B9\u30C8\u300D')
   })
 
-  it('expands platform-dependent corporate, era, unit, roman, and escaped symbols in form-csv preset', () => {
+  it('expands platform-dependent corporate, era, unit, roman, double-circled, and escaped symbols in form-csv preset', () => {
     const input =
-      '\u3231\u32FF6\u5E74 \u2162\u7AE0 150\u339C \u33A1 \u2121 \u21161 \u3299 \u260E'
+      '\u3231\u32FF6\u5E74 \u337F\u30C6\u30B9\u30C8 \u24F5\u9805 \u2162\u7AE0 150\u339C \u33A1 \u2121 \u21161 \u3299 \u260E'
     const res = cleanText(input, getPresetOptions('form-csv'))
 
     expect(res.cleanedText).toBe(
-      '(\u682A)\u4EE4\u548C6\u5E74 III\u7AE0 150mm m2 TEL No.1 (\u79D8) TEL'
+      '(\u682A)\u4EE4\u548C6\u5E74 \u682A\u5F0F\u4F1A\u793E\u30C6\u30B9\u30C8 (1)\u9805 III\u7AE0 150mm m2 TEL No.1 (\u79D8) TEL'
     )
     expect(res.afterIssueCounts.cp932Ext).toBe(0)
     expect(res.afterMetrics.sjisUnencodableCount).toBe(0)
@@ -160,20 +160,69 @@ describe('text-cleaner pure logic', () => {
     expect(res.xraySegments.some((s) => s.kind === 'issue')).toBe(true)
   })
 
-  it('processes SAMPLE_DIRTY_TEXT cleanly across presets', () => {
+  it('processes SAMPLE_DIRTY_TEXT cleanly across presets with visible changes and changeItems (L-20)', () => {
     const stdRes = cleanText(SAMPLE_DIRTY_TEXT, getPresetOptions('standard'))
-    expect(stdRes.cleanedText).toContain('\u5927\u962A')
+    expect(stdRes.cleanedText).toContain('\u5927\u962A\u652F\u793E\u306E\u9AD9\u6A4B\u69D8')
     expect(stdRes.cleanedText).toContain('\u5C71\u7530\u592A\u90CE\u69D8')
-    expect(stdRes.cleanedText).toContain('\u9AD9\u6A4B\u69D8')
+    expect(stdRes.cleanedText).toContain('\u304C\u3063\u3061\u308A')
     expect(stdRes.cleanedText).toContain('\u3231')
+    expect(stdRes.changeItems.length).toBeGreaterThan(0)
 
     const formRes = cleanText(SAMPLE_DIRTY_TEXT, getPresetOptions('form-csv'))
+    expect(formRes.cleanedText).not.toBe(SAMPLE_DIRTY_TEXT)
     expect(formRes.cleanedText).toContain('(\u682A)\u30B5\u30F3\u30D7\u30EB\u5546\u4E8B')
+    expect(formRes.cleanedText).toContain('\u682A\u5F0F\u4F1A\u793E\u30C6\u30B9\u30C8\u4F01\u753B')
     expect(formRes.cleanedText).toContain('\u4EE4\u548C6\u5E74\u5EA6')
     expect(formRes.cleanedText).toContain('\u7B2C(1)\u56DB\u534A\u671F')
     expect(formRes.cleanedText).toContain('0120-345-678')
+    expect(formRes.cleanedText).toContain('PDF\u304B\u3089')
     expect(formRes.cleanedText).toContain('150mm')
     expect(formRes.cleanedText).toContain('\u9AD9\u6A4B\u69D8')
+    expect(formRes.changeItems.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('repairs CJK radical supplements into modern JIS Joyo kanji without old-form corruption, and leaves standard Windows wave dash intact (L-20)', () => {
+    // ⻘(\u2ED8)->青 ⻨(\u2EE8)->麦 ⻫(\u2EEB)->斉 ⻬(\u2EEC)->歯 ⻭(\u2EED)->竜 ⻮(\u2EEE)->亀
+    const radicals = '\u2ED8\u2EE8\u2EEB\u2EEC\u2EED\u2EEE'
+    const res = cleanText(radicals, getPresetOptions('standard'))
+    expect(res.cleanedText).toBe('\u9752\u9EA6\u6589\u6B6F\u7ADC\u4E80')
+    expect(res.afterMetrics.sjisUnencodableCount).toBe(0)
+    expect(res.afterMetrics.cp932ExtCount).toBe(0)
+
+    const waveInput = '10:00\uFF5E18:00'
+    const waveRes = cleanText(waveInput, getPresetOptions('standard'))
+    expect(waveRes.cleanedText).toBe(waveInput)
+    expect(waveRes.summary.totalReplacements).toBe(0)
+  })
+
+  it('keeps NFD katakana intact when converting to halfwidth or fullwidth, and aligns X-ray badge labels with active options (L-20)', () => {
+    const nfdKana = '\u30AB\u3099\u30AD\u3099\u30CF\u309A'
+    const toHalf = cleanText(
+      nfdKana,
+      getPresetOptions('standard', { katakanaWidth: 'halfwidth' })
+    )
+    expect(toHalf.cleanedText).toBe('\uFF76\uFF9E\uFF77\uFF9E\uFF8A\uFF9F')
+    expect(toHalf.cleanedText).not.toContain('\u3099')
+    expect(toHalf.cleanedText).not.toContain('\u309A')
+
+    const stdInspect = inspectTextIssues('\u3231\u2460', {
+      buildSegments: true,
+      options: getPresetOptions('standard'),
+    })
+    const stdLabels = stdInspect.segments
+      .filter((s) => s.kind === 'issue')
+      .map((s) => s.badgeLabel)
+    expect(stdLabels.every((l) => l.includes('(\u7DAD\u6301)'))).toBe(true)
+
+    const formInspect = inspectTextIssues('\u3231\u2460', {
+      buildSegments: true,
+      options: getPresetOptions('form-csv'),
+    })
+    const formLabels = formInspect.segments
+      .filter((s) => s.kind === 'issue')
+      .map((s) => s.badgeLabel)
+    expect(formLabels).toContain('[\u6A5F\u7A2E\u4F9D\u5B58:\u3231->(\u682A)]')
+    expect(formLabels).toContain('[\u6A5F\u7A2E\u4F9D\u5B58:\u2460->(1)]')
   })
 
   it('caps X-ray DOM segments on >20,000 code points while inspecting full text counts', () => {

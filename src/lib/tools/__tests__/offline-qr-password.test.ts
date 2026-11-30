@@ -305,15 +305,26 @@ describe('offline-qr-password core logic', () => {
       expect(repRandom.level).toBeGreaterThanOrEqual(3)
       expect(repRandom.nistStatus).toBe('single-factor-ready')
 
-      const strongGrouped = generateSecurePassword({
-        mode: 'grouped',
-        groupCount: 4,
-        groupSize: 4,
-      })
-      const repGrouped = analyzePasswordStrength(strongGrouped)
-      expect(repGrouped.effectiveEntropyBits).toBeGreaterThan(80)
-      expect(repGrouped.level).toBe(4)
-      expect(repGrouped.nistStatus).toBe('single-factor-ready')
+      for (let i = 0; i < 30; i++) {
+        const strongGrouped = generateSecurePassword({
+          mode: 'grouped',
+          groupCount: 4,
+          groupSize: 4,
+        })
+        expect(strongGrouped).toMatch(/[A-Z]/)
+        expect(strongGrouped).toMatch(/[a-z]/)
+        expect(strongGrouped).toMatch(/[2-9]/)
+        const repGrouped = analyzePasswordStrength(strongGrouped)
+        expect(repGrouped.effectiveEntropyBits).toBeGreaterThan(80)
+        expect(repGrouped.level).toBe(4)
+        expect(repGrouped.nistStatus).toBe('single-factor-ready')
+      }
+
+      // 語中に大文字が混在するランダム英字グループキーを単語パスフレーズと誤認しないこと
+      const mixedCaseGrouped = analyzePasswordStrength('xYzK-QpMn-VwRt-HbLc')
+      expect(mixedCaseGrouped.effectiveEntropyBits).toBeGreaterThan(80)
+      expect(mixedCaseGrouped.level).toBe(4)
+      expect(mixedCaseGrouped.nistStatus).toBe('single-factor-ready')
 
       const strongPhrase = generateSecurePassword({
         mode: 'passphrase',
