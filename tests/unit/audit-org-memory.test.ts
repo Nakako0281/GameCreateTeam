@@ -1,8 +1,11 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   RULE_LINE_BUDGET,
   auditAlwaysOnRuleBudget,
+  auditAutoIssueWorkflows,
   auditBrandAndRoleTerminology,
   auditPostmortemClassification,
   auditPublishedToolSync,
@@ -147,5 +150,37 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     expect(badErrors).toHaveLength(2)
     expect(badErrors[0]).toContain('missing Resolution Tier tag')
     expect(badErrors[1]).toContain('missing concrete repository artifact path')
+  })
+
+  it('enforces author_association verification and found-by:ai label on all workflows calling issues.create (Issue #75)', () => {
+    expect(auditAutoIssueWorkflows(REPO_ROOT)).toEqual([])
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-audit-'))
+    const wfDir = path.join(tmpRoot, '.github', 'workflows')
+    fs.mkdirSync(wfDir, { recursive: true })
+
+    try {
+      fs.writeFileSync(
+        path.join(wfDir, 'bad-audit.yml'),
+        `name: Bad\njobs:\n  run:\n    steps:\n      - run: |\n          await github.rest.issues.create({\n            title: 'fail',\n            labels: ['owner:ai', 'status:ready'],\n          })\n`
+      )
+      const errs1 = auditAutoIssueWorkflows(tmpRoot)
+      expect(
+        errs1.some((e) => e.includes('without verifying author_association'))
+      ).toBe(true)
+      expect(
+        errs1.some((e) => e.includes("missing 'found-by:ai' label"))
+      ).toBe(true)
+
+      fs.writeFileSync(
+        path.join(wfDir, 'bad-audit.yml'),
+        `name: Partial\njobs:\n  run:\n    steps:\n      - run: |\n          const a = i.author_association\n          await github.rest.issues.create({\n            title: 'ok',\n            labels: ['owner:ai', 'found-by:ai'],\n          })\n          await github.rest.issues.create({\n            title: 'second-missing',\n            labels: ['owner:ai'],\n          })\n`
+      )
+      const errs2 = auditAutoIssueWorkflows(tmpRoot)
+      expect(errs2).toHaveLength(1)
+      expect(errs2[0]).toContain("call #2 missing 'found-by:ai' label")
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
   })
 })
