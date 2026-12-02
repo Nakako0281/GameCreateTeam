@@ -2,13 +2,13 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-11-30
-- **運用フェーズ**: `Phase 2 リリース直前整備完了（公開10ツール＋法務4ページ体制／temotobox.com 購入完了・本番接続＆dev➔mainリリース待機中）`
+- **最終更新日**: 2026-12-02
+- **運用フェーズ**: `Phase 2 本番公開完了（https://temotobox.com/ 公開10ツール＋法務4ページ稼働中／Wave 3 最終ツール・品質強化フェーズ）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
 - **テスト環境URL**: Cloudflare Workers / Pages（`*.workers.dev`・`*.pages.dev` ともに `X-Robots-Tag: noindex, nofollow` 保護済み、`PUBLIC_NOINDEX=true` でバナー・meta制御可）
-- **本番URL**: Custom Domain 接続準備中（**`temotobox.com`**（すべて小文字・ハイフン無し）を **2026-11-30 に Cloudflare Registrar で購入完了**／Canonical・Sitemap 自動 `https://temotobox.com` 化済／Pages接続・`dev ➔ main` リリース・GSC送信へ移行）
+- **本番URL**: **`https://temotobox.com/`**（2026-11-30 に Cloudflare Registrar 購入・PR #92 本番マージ＆HTTP 200 OK / HSTS / CSP 疎通確認済み）
 - **AdSense状態**: 未申請（`temotobox.com` 本番公開・GSCインデックス登録開始を確認次第、12月上旬〜中旬に初回申請予定）
 - **GA4 / GSC接続**: 未接続（`temotobox.com` 本番接続に合わせて GSC 登録・サイトマップ送信を実施、GA4は同時または後追い設定可）
 
@@ -44,18 +44,18 @@
 - **外部入力の信頼境界（`L-12`）**: `ops_github.mjs` は `OWNER`/`COLLABORATOR`/`MEMBER` と公式 `github-actions[bot]`（`type: Bot`）・同一リポPRのみを信頼し、外部Issue・外部コメント・フォークPRは隔離して本文/タイトルをデフォルト省略する。
 - **運用ルール刷新（`L-09` & 人間待ち3日ルール）**: タスク規模（Size S / M / L）と関連性に応じて1セッションあたり目安 3〜4pt を自律バッチ消化する **Adaptive Batching** 運用。ドキュメント専用PRは軽量検証（`audit:ci-parity` ＋ `audit:memory --docs-only`）で高速完了し、`owner:human` Issue の3日以上滞留時は分割案・代替案付きでリマインドする。
 - **ガバナンス ＆ 3層ハーネス（`ADR-005` / L-15 / #55 / #56）**: `.agents/hooks.json`（`SessionStart` 乖離警告、`PreToolUse` の `main`/`dev` 直操作 `deny` ＆ 保護ファイル/`main` PR `force_ask`）、`ops_github.mjs`（`status` の `branch_sync`・`create-pr` の `main`/連鎖ガード・`ready-pr` の `.github/pull_request_template.md` 必須見出し/PC・モバイル自己受け入れ証跡/料金一次ソースURL検証）、`.github/workflows/ci.yml`（`base_ref=main` サーバーゲート）を標準装備。常時読み込みルールも純減完了（Issue #56 クローズ済み）。
-- **ブランチ同期状態**: PR #74 により PR #71 マージコミットの `main ➔ dev` 履歴同期は完了済み（`main_ahead_by = 0`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
+- **ブランチ同期状態**: PR #92（`dev ➔ main` 本番公開）のマージコミット同期 PR #99 を提出済み。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
-  - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — ブランド名 `TemotoBox`・**`temotobox.com` を 2026-11-30 に購入完了**。Cloudflare Custom Domain 接続・`dev ➔ main` 本番リリース・GSC サイトマップ送信を残すのみ。
+  - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — **`https://temotobox.com/` 本番公開（PR #92・HTTP 200 OK）完了**。GSC サイトマップ送信確認・クローズ待ち。
   - Issue #33 `[AI] Wave 2（第2弾4ツール）の実装` (`owner:ai`, `status:done`, **4/4 `dev` マージ＆クローズ完了**)
   - Issue #57 `[AI] PIIマスカーの検出率ベンチマーク・往復property test・検出漏れ注意表示` (`owner:ai`, `status:done`, クローズ済み)
-  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **3/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 実装済み、残1本 `regex-tester-jp` を次フェーズで実装予定)
-  - Issue #89 `[AI] 文字クレンザーのサンプル前後差分の可視化 ＆ 部首・NFD・機種依存変換ロジック修正` (`owner:ai`, `priority:p0`, `status:review` 修正PR提出)
-- **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 改定スケジュール: `2026-11-30` ドメイン購入・本番公開・12月上旬〜中旬申請)**:
-  - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`temotobox.com` 本番疎通後に1本目から順次公開予定)
+  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **3/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 本番公開済み、残1本 `regex-tester-jp` 実装進行)
+  - Issue #89 `[AI] 文字クレンザーのサンプル前後差分の可視化 ＆ 部首・NFD・機種依存変換ロジック修正` (`owner:ai`, `status:done`, クローズ済み)
+- **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 改定スケジュール: `2026-11-30` 本番公開完了・12月上旬〜中旬申請)**:
+  - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`https://temotobox.com/` 本番公開完了により1本目から公開可能)
 - **その他 AI運用・品質強化バックログ**:
-  - 対応完了・レビュー待ち: Issue #88（`/tools/llm-cost-calculator/` 一時 `planned` 退避 PR提出）、#83（一時閉鎖中の日次鮮度誤報抑止を実装・PRマージ後クローズ可）、#79/#55/#56（クローズ済み）
-  - 残バックログ: Issue #90（`llm-cost-calculator` 再公開要件：PC非依存クラウド自動更新PR基盤＋UI全面再設計）、Issue #75（保護ファイル `.github/workflows/` 自動起票ワークフロー2本の信頼境界・重複抑止統一と `found-by:ai` 自動付与）、Issue #59（スライス2の E2E分割・axe 導入および人間回答待ちの公開方針・ブランチ削除判断）
+  - 対応完了・レビュー待ち / クローズ済み: Issue #75（`.github/workflows/` 自動起票ワークフロー2本の信頼境界・重複抑止統一と `found-by:ai` 自動付与＋`audit-org-memory.mjs` 検査追加 PR提出）、Issue #88/#83/#89/#79/#55/#56（クローズ済み）
+  - 残バックログ: Issue #90（`llm-cost-calculator` 再公開要件：PC非依存クラウド自動更新PR基盤＋UI全面再設計）、Issue #59（スライス2の E2E分割・axe 導入および人間回答待ちの公開方針・ブランチ削除判断）
 - **Milestone 4 (`M3: Growth PDCA, EN Expansion & 100 JPY/mo`, 期限 2027-02-20)**: 収益化・英語展開・週次PDCA目標。
 
 ---

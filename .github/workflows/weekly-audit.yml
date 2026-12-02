@@ -27,37 +27,91 @@ jobs:
 
       - name: Run Vulnerability, Build, and Automated Audits
         id: audit
-        continue-on-error: true
+        shell: bash
         run: |
-          npm run audit:ci-parity
-          npm audit --audit-level=high
-          npm run typecheck
-          npm run test
-          npm run build
-          npm run audit:security
-          npm run audit:seo
-          npm run audit:memory
+          LOG_FILE=$(mktemp)
+          EXIT_CODE=0
+          run_step() {
+            echo "=== $1 ===" | tee -a "$LOG_FILE"
+            if ! eval "$1" >> "$LOG_FILE" 2>&1; then
+              EXIT_CODE=1
+            fi
+          }
+          run_step "npm run audit:ci-parity"
+          run_step "npm audit --audit-level=high"
+          run_step "npm run typecheck"
+          run_step "npm run test"
+          run_step "npm run build"
+          run_step "npm run audit:security"
+          run_step "npm run audit:seo"
+          run_step "npm run audit:memory"
+          cat "$LOG_FILE"
+          EXCERPT=$(tail -c 6000 "$LOG_FILE")
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          EOF_DELIM="AUDIT_EOF_$(date +%s)_$$"
+          {
+            echo "audit_output<<$EOF_DELIM"
+            echo "$EXCERPT"
+            echo "$EOF_DELIM"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Open Issue if weekly audit fails
-        if: steps.audit.outcome == 'failure'
+        if: steps.audit.outputs.exit_code != '0'
         uses: actions/github-script@v7
+        env:
+          AUDIT_OUTPUT: ${{ steps.audit.outputs.audit_output }}
         with:
           script: |
-            const title = `[AI] Weekly Audit Failure (${new Date().toISOString().slice(0, 10)})`
-            const body = [
-              '週次の自動健全性監査（依存脆弱性 / ビルド / セキュリティ / SEO / 組織メモリ整合性）が失敗しました。',
-              '',
-              `- Run URL: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-              '- 対応方法: 原因を調査して修正し、再発防止策を `docs/POSTMORTEM_AND_LESSONS.md` と機械チェックへ追記してください。'
-            ].join('\n')
-            await github.rest.issues.create({
+            const auditOutput = (process.env.AUDIT_OUTPUT || '').trim()
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const TRUSTED_ASSOC = new Set(['OWNER', 'COLLABORATOR', 'MEMBER'])
+            const isTrustedAiIssue = (i) => {
+              if (i.pull_request) return false
+              const hasAiLabel = (i.labels || []).some(
+                (l) => (typeof l === 'string' ? l : l.name) === 'owner:ai'
+              )
+              if (!hasAiLabel) return false
+              const assoc = String(i.author_association || '').toUpperCase()
+              if (TRUSTED_ASSOC.has(assoc)) return true
+              return (
+                i.user?.type === 'Bot' &&
+                i.user?.login === 'github-actions[bot]'
+              )
+            }
+
+            const openIssues = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title,
-              body,
-              labels: ['owner:ai', 'type:security', 'status:ready', 'priority:p0'],
+              state: 'open',
+              labels: 'owner:ai',
+              per_page: 100,
             })
 
+            const titlePrefix = '[AI] Weekly Audit Failure'
+            const exists = openIssues.data.some(
+              (i) => isTrustedAiIssue(i) && i.title.startsWith(titlePrefix)
+            )
+            if (!exists) {
+              const body = [
+                '週次の自動健全性監査（依存脆弱性 / ビルド / セキュリティ / SEO / 組織メモリ整合性）が失敗しました。',
+                '',
+                '### 失敗ステップ出力ログ（抜粋）',
+                '```text',
+                auditOutput || '(no output captured)',
+                '```',
+                '',
+                `- Run URL: ${runUrl}`,
+                '- 対応方法: 原因を調査して修正し、再発防止策を `docs/POSTMORTEM_AND_LESSONS.md` と機械チェックへ追記してください。',
+              ].join('\n')
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `${titlePrefix} (${new Date().toISOString().slice(0, 10)})`,
+                body,
+                labels: ['owner:ai', 'type:security', 'status:ready', 'priority:p0', 'found-by:ai'],
+              })
+            }
+
       - name: Fail job if audit failed
-        if: steps.audit.outcome == 'failure'
+        if: steps.audit.outputs.exit_code != '0'
         run: exit 1

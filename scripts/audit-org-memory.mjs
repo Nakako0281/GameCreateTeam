@@ -207,6 +207,63 @@ export function auditBrandAndRoleTerminology(root = process.cwd()) {
   return errors
 }
 
+export function auditAutoIssueWorkflows(root = process.cwd()) {
+  const errors = []
+  const wfDir = path.join(root, '.github', 'workflows')
+  if (!fs.existsSync(wfDir)) return errors
+
+  const wfFiles = fs
+    .readdirSync(wfDir)
+    .filter((f) => /\.(?:yml|yaml)$/i.test(f))
+    .sort()
+
+  for (const fileName of wfFiles) {
+    const rel = `.github/workflows/${fileName}`
+    const wfText = fs.readFileSync(path.join(wfDir, fileName), 'utf-8')
+    if (!wfText.includes('issues.create')) continue
+
+    if (!wfText.includes('author_association')) {
+      errors.push(
+        `[TrustBoundary] ${rel} calls issues.create without verifying author_association`
+      )
+    }
+
+    const createCallRe = /issues\.create\s*\(\s*\{/g
+    let match
+    let callIndex = 0
+    while ((match = createCallRe.exec(wfText)) !== null) {
+      callIndex += 1
+      const braceStart = wfText.indexOf('{', match.index)
+      let depth = 0
+      let endIdx = wfText.length
+      for (let i = braceStart; i < wfText.length; i++) {
+        if (wfText[i] === '{') depth += 1
+        else if (wfText[i] === '}') {
+          depth -= 1
+          if (depth === 0) {
+            endIdx = i + 1
+            break
+          }
+        }
+      }
+      const callBlock = wfText.slice(braceStart, endIdx)
+      if (!/['"]found-by:ai['"]/.test(callBlock)) {
+        errors.push(
+          `[AutonomyKPI] ${rel} issues.create call #${callIndex} missing 'found-by:ai' label`
+        )
+      }
+    }
+
+    if (callIndex === 0 && !/['"]found-by:ai['"]/.test(wfText)) {
+      errors.push(
+        `[AutonomyKPI] ${rel} calls issues.create without 'found-by:ai' label`
+      )
+    }
+  }
+
+  return errors
+}
+
 const POSTMORTEM_ROW_RE = /^\|\s*\*\*(L-\d+)\*\*\s*\|/
 const POSTMORTEM_TIER_RE =
   /\[Tier\s+(?:A:\s*Code\/Test|B:\s*Harness\/CLI|C:\s*Principle)\]/
@@ -567,12 +624,8 @@ export function runOrgMemoryAudit({
         '[Freshness] .github/workflows/daily-freshness-check.yml must pass --time-sensitive'
       )
     }
-    if (!wfText.includes('author_association')) {
-      errors.push(
-        '[TrustBoundary] .github/workflows/daily-freshness-check.yml must verify author_association to prevent alert suppression'
-      )
-    }
   }
+  errors.push(...auditAutoIssueWorkflows(root))
 
   // 公開境界リーク防止ガード（L-11: README・公開画面への内部マネタイズ/組織用語混入禁止 ＆ L-14: --docs-only 対応クレーム検査）
   const readmePath = path.join(root, 'README.md')
