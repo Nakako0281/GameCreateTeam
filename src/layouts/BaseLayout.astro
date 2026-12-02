@@ -93,10 +93,10 @@ const appVersion = getAppVersionInfo()
       )
     }
     <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-      <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div class="mx-auto flex max-w-6xl flex-col gap-1.5 px-4 py-2 sm:h-14 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-0">
         <a
           href="/"
-          class="flex shrink-0 items-center gap-2 text-slate-900 no-underline transition-opacity hover:opacity-80"
+          class="flex shrink-0 items-center gap-2 self-start text-slate-900 no-underline transition-opacity hover:opacity-80 sm:self-auto"
         >
           <svg
             width="28"
@@ -104,7 +104,7 @@ const appVersion = getAppVersionInfo()
             viewBox="0 0 64 64"
             fill="none"
             aria-hidden="true"
-            class="shrink-0"
+            class="h-6 w-6 shrink-0 sm:h-7 sm:w-7"
           >
             <rect width="64" height="64" rx="16" fill="#0F172A" />
             <rect
@@ -132,7 +132,7 @@ const appVersion = getAppVersionInfo()
 
         <nav
           aria-label="メインナビゲーション"
-          class="flex items-center gap-x-3.5 text-xs font-medium text-slate-600 sm:gap-x-6 sm:text-sm"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-1.5 text-xs font-medium text-slate-600 sm:gap-x-6 sm:border-t-0 sm:pt-0 sm:text-sm"
         >
           <a href="/#tools" class="whitespace-nowrap transition-colors hover:text-slate-900">
             ツール一覧

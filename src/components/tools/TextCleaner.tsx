@@ -365,11 +365,11 @@ export default function TextCleaner() {
       {/* 4. スリム文字数・バイト数ストリップ */}
       <div data-testid="cleaner-metrics-strip" className="space-y-1.5">
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">
               見た目文字数（書記素）
             </div>
-            <div className="mt-0.5 flex items-baseline gap-1.5 font-bold text-slate-900 tabular-nums">
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-bold text-slate-900 tabular-nums">
               <span className="text-lg">
                 {result.afterMetrics.graphemes.toLocaleString('ja-JP')}
               </span>
@@ -382,7 +382,7 @@ export default function TextCleaner() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">
               空白・改行除外
             </div>
@@ -394,9 +394,17 @@ export default function TextCleaner() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500">
-              <span className="whitespace-nowrap">Shift_JIS (CP932)</span>
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <div className="text-[11px] font-medium text-slate-500">
+              Shift_JIS (CP932)
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-bold text-slate-900 tabular-nums">
+              <span className="inline-flex items-baseline gap-1">
+                <span className="text-lg">
+                  {result.afterMetrics.sjisBytes.toLocaleString('ja-JP')}
+                </span>
+                <span className="text-xs font-normal text-slate-500">B</span>
+              </span>
               {hasInput && (
                 <span
                   data-testid="cleaner-sjis-badge"
@@ -416,15 +424,9 @@ export default function TextCleaner() {
                 </span>
               )}
             </div>
-            <div className="mt-0.5 flex items-baseline gap-1 font-bold text-slate-900 tabular-nums">
-              <span className="text-lg">
-                {result.afterMetrics.sjisBytes.toLocaleString('ja-JP')}
-              </span>
-              <span className="text-xs font-normal text-slate-500">bytes</span>
-            </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">
               UTF-8 バイト / 行数
             </div>

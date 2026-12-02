@@ -8,12 +8,23 @@
     color: #0f172a;
     background-color: #f8fafc;
     overflow-x: clip;
+    scroll-padding-top: 5.75rem;
+  }
+
+  @media (min-width: 640px) {
+    html {
+      scroll-padding-top: 4.75rem;
+    }
   }
 
   body {
     min-height: 100vh;
     overflow-x: clip;
     font-size: 0.9375rem;
+  }
+
+  :not(pre) > code {
+    overflow-wrap: anywhere;
   }
 
   h1, h2, h3, h4 {

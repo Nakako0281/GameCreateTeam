@@ -758,3 +758,82 @@ export function restoreMaskedText(
     unresolvedTokens: findUnresolvedTokens(restoredText),
   }
 }
+
+export interface SplitCustomTermResult {
+  validTerms: string[]
+  shortTerms: string[]
+}
+
+/**
+ * カスタムマスク語入力を改行・タブ・半角/全角カンマ・読点で分割し、
+ * 2文字以上の有効語と1文字の無効語へ分離・重複排除する（語中のスペースは保持）。
+ */
+export function splitCustomTermInput(raw: string): SplitCustomTermResult {
+  const validTerms: string[] = []
+  const shortTerms: string[] = []
+  const seenValid = new Set<string>()
+  const seenShort = new Set<string>()
+
+  for (const part of String(raw || '').split(/[\r\n,\t、，]+/)) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    if (trimmed.length >= 2) {
+      if (!seenValid.has(trimmed)) {
+        seenValid.add(trimmed)
+        validTerms.push(trimmed)
+      }
+    } else if (!seenShort.has(trimmed)) {
+      seenShort.add(trimmed)
+      shortTerms.push(trimmed)
+    }
+  }
+
+  return { validTerms, shortTerms }
+}
+
+/**
+ * localStorage に保存されたカスタム語データ（新JSON配列形式および旧カンマ/改行区切り生文字列）を
+ * 後方互換で安全に復元する。
+ */
+export function parseStoredCustomTerms(raw: string | null | undefined): string[] {
+  if (!raw || !raw.trim()) return []
+  const trimmed = raw.trim()
+
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (Array.isArray(parsed)) {
+        const merged: string[] = []
+        const seen = new Set<string>()
+        for (const item of parsed) {
+          if (typeof item !== 'string') continue
+          for (const term of splitCustomTermInput(item).validTerms) {
+            if (!seen.has(term)) {
+              seen.add(term)
+              merged.push(term)
+            }
+          }
+        }
+        return merged
+      }
+    } catch {
+      // "[社外秘]案件" のような角括弧始まりの旧テキストは下の分割へフォールバック
+    }
+  }
+
+  return splitCustomTermInput(trimmed).validTerms
+}
+
+export function serializeCustomTerms(terms: string[]): string {
+  const clean: string[] = []
+  const seen = new Set<string>()
+  for (const term of terms) {
+    const t = term.trim()
+    if (t.length >= 2 && !seen.has(t)) {
+      seen.add(t)
+      clean.push(t)
+    }
+  }
+  return JSON.stringify(clean)
+}
+

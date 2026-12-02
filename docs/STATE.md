@@ -18,8 +18,8 @@
 
 | 種別 | URLパス | 状態 | 概要 |
 | :--- | :--- | :---: | :--- |
-| トップページ | `/` | 刷新済み (2026-11-22) | ファーストビュー即アクセス型レイアウト・H1文節折り返し防止・スリムトラスト帯 |
-| Tool 1 | `/tools/ai-pii-masker/` | 強化済み (2026-11-23) | AI入力前・個人情報（PII）自動マスキング＆回答復元（115件評価コーパス Recall 98.9%/Precision 100.0%・`fast-check` 往復property test・常時目視確認注意表示／L-08, L-10, L-16） |
+| トップページ | `/` | 強化済み (2026-12-02) | ファーストビュー即アクセス型レイアウト・`/#tools` 見出しアンカー＆ヘッダー高さ連動スクロール位置補正（#98）・モバイル2段スリムナビ（#93） |
+| Tool 1 | `/tools/ai-pii-masker/` | 強化済み (2026-12-02) | AI入力前・個人情報（PII）自動マスキング＆回答復元（IME安全なカスタムマスク語Chip追加UI・旧`localStorage`互換移行・モバイル辞書カード折り返し改善／#97, #93, L-08, L-16, L-21） |
 | Tool 2 | `/tools/llm-cost-calculator/` | 一時非公開調整中 (#88, #90) | `status: 'planned'`・`_llm-cost-calculator.astro` へ退避しルーティング/Sitemap/日次鮮度アラート(#83)から分離済み。PC非依存のクラウド自動更新PR基盤＋UI全面再設計後に再公開（#90） |
 | Tool 3 | `/tools/csv-encoding-fixer/` | 刷新済み (2026-11-22) | Excel CSV文字化け修復（Shift-JIS ⇔ UTF-8 BOM付）＆列マスキング（ドロップ対応単一枠化） |
 | Tool 4 | `/tools/image-exif-cleaner/` | 刷新済み (2026-11-22) | 画像 EXIF/GPS位置情報 完全削除＆WebP/JPG/PNG一括軽量化（ドロップ枠最上段配置・設定簡素化） |
@@ -27,9 +27,9 @@
 | Tool 6 | `/tools/pdf-organizer/` | 実装済み (2026-11-27) | PDF 完全ローカル結合・範囲分割（ZIP一括出力）・90度回転・白紙挿入・A4縦統一＆ページ単位注釈/XMP/不要構造除去＋再スキャン証明 |
 | Tool 7 | `/tools/ai-markdown-formatter/` | 実装済み (2026-11-22) | AI出力（Markdown・表）➔ Word書式付きHTML・Excel用TSV/BOM付CSV・Slack mrkdwn・平文整形（外部画像遮断・数式インジェクション防御付き） |
 | Tool 8 | `/tools/config-sanitizer/` | 実装済み (2026-11-22) | `.env`・JSON/JSONC・マルチドキュメントYAML（K8s Secret含む）・JSONLログの非破壊秘匿値マスク＆`.env.example`生成・相互変換 |
-| Tool 9 | `/tools/text-cleaner/` | 強化済み (2026-11-30) | 不可視文字・康煕部首/部首補助（常用漢字修復）・CP932機種依存（`㍿`/二重丸数字含む）X線検査＆既定`form-csv`変換・Before→After変更内訳ピル常時表示・NFD/カナ幅直交修正（#89, L-20） |
+| Tool 9 | `/tools/text-cleaner/` | 強化済み (2026-12-02) | 不可視文字・康煕部首/部首補助（常用漢字修復）・CP932機種依存（`㍿`/二重丸数字含む）X線検査＆既定`form-csv`変換・モバイルバッジカード内折り返し対応（#89, #93, L-20, L-21） |
 | Tool 10 | `/tools/offline-qr-password/` | 実装済み (2026-11-29) | 社内/来客Wi-Fi（特殊文字1パスエスケープ・IEEE 802.11規格検査・掲示用案内カード印字）＆URLのSVG/PNG QR作成＋CSPRNG生成・NIST SP 800-63B-4実質エントロピー診断（#34 Wave 3 優先②） |
-| Tool 11 | `/tools/jp-business-days/` | 実装済み (2026-11-29) | 日本の営業日・稼働日数計算＆納期逆算・支払期日・和暦シミュレーター（2019〜2035年祝日法・振替/国民の休日・暦要項・銀行/官公庁/企業年末年始・月間検算カレンダー／#34 Wave 3 優先③） |
+| Tool 11 | `/tools/jp-business-days/` | 強化済み (2026-12-02) | 日本の営業日・稼働日数計算＆納期逆算・支払期日・和暦シミュレーター（2019〜2035年祝日法・振替/国民の休日・PC/モバイル計算方向ボタン＆休日調整select幅適正化／#34, #93, L-21） |
 | 法務ページ | `/privacy/` | 更新済み (2026-11-23) | プライバシーポリシー・電気通信事業法 外部送信規律公表・CMP記載（入力データ送信ゼロ＋GA4/AdSense分離明記） |
 | 法務ページ | `/terms/` | 更新済み (2026-11-22) | 利用規約・免責事項（設定ファイル・ログ秘匿化の免責＆露出キー無効化案内を追記・H1フレーズ制御適用） |
 | 法務ページ | `/about/` | 刷新済み (2026-11-23) | 入力データ非送信設計・DevTools検証手順（GA4/AdSense通信と入力処理の分離検証手順へ統一・L-14） |
@@ -39,28 +39,31 @@
 
 ## 2. 最新の機械チェック結果 ＆ オープンIssue状況
 
-- `npm run check:all`: `.node-version` / ロックファイル整合監査（`audit:ci-parity`）、決定論的組織メモリ＆信頼境界監査（`audit:memory`：L-09 退行ガード・L-11 公開境界・L-12 テンプレート/信頼境界分類・L-13 `scheduledPricing` 構造検証）、`audit:seo` 内の **無条件ゼロ送信表現機械検出（`findUnqualifiedZeroSendClaims` / L-14）** ＆ **JSバンドルサイズ予算（`validateJsBundleBudget` / #59）**、Playwright による **`h1` 文節/単語途中折り返しゼロ物理計測（`L-10`）** とビルド時バージョン表示確認、さらに **広告(AdSense)・GA4有効ビルドでの公開全10ツール入力漏洩ゼロ証明（`npm run test:e2e:ads` / L-14）** を含む全9ゲート + リモート GitHub Actions CI（`wait-ci` / `ready-pr` ゲート）を標準装備。
+- `npm run check:all`: `.node-version` / ロックファイル整合監査（`audit:ci-parity`）、決定論的組織メモリ＆信頼境界監査（`audit:memory`：L-09 退行ガード・L-11 公開境界・L-12 テンプレート/信頼境界分類・L-13 `scheduledPricing` 構造検証）、`audit:seo` 内の **無条件ゼロ送信表現機械検出（`findUnqualifiedZeroSendClaims` / L-14）** ＆ **JSバンドルサイズ予算（`validateJsBundleBudget` / #59）**、Playwright による **`h1` 文節/単語途中折り返しゼロ物理計測（`L-10`）** ＆ **全15ルート・`<details>`展開・動的サンプル状態の要素単位はみ出し/重なりゼロ検査（`assertNoLayoutViolations` / `L-21`）** とビルド時バージョン表示確認、さらに **広告(AdSense)・GA4有効ビルドでの公開全10ツール入力漏洩ゼロ証明（`npm run test:e2e:ads` / L-14）** を含む全9ゲート + リモート GitHub Actions CI（`wait-ci` / `ready-pr` ゲート）を標準装備。
 - **時刻依存鮮度ゲートの分離（`L-13`）**: 14日鮮度および `priceEffectiveUntil` 期限切れチェックは `--time-sensitive`（`npm run audit:memory:freshness`）へ分離し、日次監視（`.github/workflows/daily-freshness-check.yml` 毎日 08:30 JST・`audit:memory --docs-only --time-sensitive`）および `src/data/llm-pricing.ts` 変更PRのみで失敗判定する（※ `llm-cost-calculator` が `planned` 一時保留中の間は鮮度/期限アラートを自動抑止）。
 - **外部入力の信頼境界（`L-12`）**: `ops_github.mjs` は `OWNER`/`COLLABORATOR`/`MEMBER` と公式 `github-actions[bot]`（`type: Bot`）・同一リポPRのみを信頼し、外部Issue・外部コメント・フォークPRは隔離して本文/タイトルをデフォルト省略する。
 - **運用ルール刷新（`L-09` & 人間待ち3日ルール）**: タスク規模（Size S / M / L）と関連性に応じて1セッションあたり目安 3〜4pt を自律バッチ消化する **Adaptive Batching** 運用。ドキュメント専用PRは軽量検証（`audit:ci-parity` ＋ `audit:memory --docs-only`）で高速完了し、`owner:human` Issue の3日以上滞留時は分割案・代替案付きでリマインドする。
 - **ガバナンス ＆ 3層ハーネス（`ADR-005` / L-15 / #55 / #56）**: `.agents/hooks.json`（`SessionStart` 乖離警告、`PreToolUse` の `main`/`dev` 直操作 `deny` ＆ 保護ファイル/`main` PR `force_ask`）、`ops_github.mjs`（`status` の `branch_sync`・`create-pr` の `main`/連鎖ガード・`ready-pr` の `.github/pull_request_template.md` 必須見出し/PC・モバイル自己受け入れ証跡/料金一次ソースURL検証）、`.github/workflows/ci.yml`（`base_ref=main` サーバーゲート）を標準装備。常時読み込みルールも純減完了（Issue #56 クローズ済み）。
-- **ブランチ同期状態**: PR #92（`dev ➔ main` 本番公開）のマージコミット同期 PR #99 を提出済み。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
+- **ブランチ同期状態**: PR #99（`main ➔ dev` 同期）および PR #100（#75 保護WF統一）が `dev` マージ完了済み（`main_ahead_by = 0`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
-  - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, `priority:p0`) — **`https://temotobox.com/` 本番公開（PR #92・HTTP 200 OK）完了**。GSC サイトマップ送信確認・クローズ待ち。
-  - Issue #33 `[AI] Wave 2（第2弾4ツール）の実装` (`owner:ai`, `status:done`, **4/4 `dev` マージ＆クローズ完了**)
-  - Issue #57 `[AI] PIIマスカーの検出率ベンチマーク・往復property test・検出漏れ注意表示` (`owner:ai`, `status:done`, クローズ済み)
-  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **3/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 本番公開済み、残1本 `regex-tester-jp` 実装進行)
-  - Issue #89 `[AI] 文字クレンザーのサンプル前後差分の可視化 ＆ 部首・NFD・機種依存変換ロジック修正` (`owner:ai`, `status:done`, クローズ済み)
-- **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / ADR-003 改定スケジュール: `2026-11-30` 本番公開完了・12月上旬〜中旬申請)**:
-  - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `docs/promotions/` 3/3本完成・`https://temotobox.com/` 本番公開完了により1本目から公開可能)
+  - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, **2026-12-02 クローズ完了**：`https://temotobox.com/` 本番公開・疎通完了)
+  - Issue #33 / #57 / #89 (`owner:ai`, `status:done`, クローズ済み)
+  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, **3/4完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 本番公開済み、残1本 `regex-tester-jp` 実装予定)
+  - Issue #68 `[Human] GitHub Branch Rulesets の設定` (`owner:human`, `priority:p1`, 2026-12-02 最小設定案A〜C付きリマインド送付済み)
+- **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / `https://temotobox.com/` 本番公開完了・12月上旬〜中旬申請予定)**:
+  - Issue #93 `[AI] モバイル幅ヘッダーはみ出し修正・各ツールレイアウト調整・要素単位はみ出しE2E追加` (`owner:ai`, `priority:p0`, `status:review` PR提出)
+  - Issue #98 `ツール一覧ボタン押したとき（/#tools スクロール位置・見出しアンカー補正）` (`owner:ai`, `priority:p1`, `status:review` PR提出)
+  - Issue #97 `AI PII マスカーの使用感（カスタムマスク語のChip入力UI刷新）` (`owner:ai`, `priority:p1`, `status:review` PR提出)
+  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, `public/_headers` 変更を伴うため次スライスで公式一次ソース精査＋Tier 2 事前相談の上で実施)
+  - Issue #66 `[Human] TemotoBox 公開記念 Zenn / Qiita / X 技術記事3本の投稿` (`owner:human`, `priority:p1`, `https://temotobox.com/` 開通済みにより公開可能)
 - **その他 AI運用・品質強化バックログ**:
-  - 対応完了・レビュー待ち / クローズ済み: Issue #75（`.github/workflows/` 自動起票ワークフロー2本の信頼境界・重複抑止統一と `found-by:ai` 自動付与＋`audit-org-memory.mjs` 検査追加 PR提出）、Issue #88/#83/#89/#79/#55/#56（クローズ済み）
-  - 残バックログ: Issue #90（`llm-cost-calculator` 再公開要件：PC非依存クラウド自動更新PR基盤＋UI全面再設計）、Issue #59（スライス2の E2E分割・axe 導入および人間回答待ちの公開方針・ブランチ削除判断）
+  - クローズ済み: Issue #75（PR #100 `dev` マージ確認・クローズ完了）、#88/#83/#89/#79/#55/#56
+  - 残バックログ: Issue #95（PIIマスカー独立ホールドアウト検証・電話番号/KEY=値/文脈氏名Recall改善, `priority:p1`）、Issue #96（自律度KPI発見者分類精緻化＆記事02帰属明記, `priority:p2`）、Issue #90（`llm-cost-calculator` 再公開基盤＋UI全面再設計）、Issue #59（E2E分割・axe・旧ブランチ整理）
 - **Milestone 4 (`M3: Growth PDCA, EN Expansion & 100 JPY/mo`, 期限 2027-02-20)**: 収益化・英語展開・週次PDCA目標。
 
 ---
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **`temotobox.com` 本番接続 ＆ `dev ➔ main` 10ツール統合本番リリース ＆ 記事公開（#32 Track A ＋ #66）**: `temotobox.com`（購入完了）への Cloudflare Pages Custom Domain 接続・`dev ➔ main` 本番リリースPR（確定済み10ツール＋法務4ページ）・GSC サイトマップ送信、および本番疎通確認後の Zenn/Qiita/X 技術記事公開（#66）を完了する。
-2. **本番公開後の残タスク消化（#34 最終1ツール `regex-tester-jp`・#59 スライス2・#75 保護WF・#90 クラウド自動更新PR基盤＋LLMツール再設計）**: リリース完了後、M1 完遂（`regex-tester-jp`）、品質衛生（E2E分割・axe・旧ブランチ整理 #59）、保護ファイル改善（#75）、および LLM 料金比較ツールの再公開基盤（#90）を順次進める。
+1. **P1 セキュリティ・精度改善の推進（#95 PIIマスカー独立ホールドアウト＆検出パターン強化 ／ #94 本番CSP一次ソース検証＋Tier 2相談）**: 電話番号表記ゆれ・`KEY=値` 秘密値・文脈氏名パターンの実装と独立ホールドアウト構築（#95）、および Google Tag/AdSense 公式CSP一次ソース調査に基づく `_headers` 検証提案（#94）を実施する。
+2. **Wave 3 完遂 ＆ 運用KPI精緻化（#34 最終1ツール `regex-tester-jp`・#96 自律度KPI再分類・#59・#90）**: `regex-tester-jp` 実装、`ops:autonomy` 発見者ラベル細分化＋記事02帰属明記（#96）、品質衛生（#59）、LLM比較ツール再設計（#90）を順次消化する。
