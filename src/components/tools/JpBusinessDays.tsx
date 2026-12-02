@@ -747,8 +747,8 @@ export default function JpBusinessDays() {
           {activeTab === 'offset' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 sm:p-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="min-w-0">
+                <div className="space-y-3">
+                  <div className="min-w-0 sm:max-w-xs">
                     <label
                       htmlFor="offset-base-date"
                       className="block text-xs font-bold text-slate-800"
@@ -773,7 +773,7 @@ export default function JpBusinessDays() {
                     >
                       加減算する営業日数
                     </label>
-                    <div className="mt-1 flex gap-1.5">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:max-w-md">
                       <input
                         id="offset-days-input"
                         type="number"
@@ -782,17 +782,17 @@ export default function JpBusinessDays() {
                         inputMode="numeric"
                         value={offsetCountInput}
                         onChange={(e) => setOffsetCountInput(e.target.value)}
-                        className="w-20 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-sky-500 focus:ring-2 focus:ring-sky-200 focus:outline-none"
+                        className="w-20 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-sky-500 focus:ring-2 focus:ring-sky-200 focus:outline-none sm:w-24"
                       />
                       <div
                         role="group"
                         aria-label="営業日の計算方向"
-                        className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-slate-200/70 p-0.5"
+                        className="flex min-w-0 flex-1 gap-1 rounded-lg bg-slate-200/70 p-0.5"
                       >
                         <button
                           type="button"
                           onClick={() => setOffsetDirection('after')}
-                          className={`whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-bold transition ${
+                          className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-center text-xs font-bold transition ${
                             offsetDirection === 'after'
                               ? 'bg-sky-700 text-white shadow-2xs'
                               : 'text-slate-700 hover:text-slate-900'
@@ -803,7 +803,7 @@ export default function JpBusinessDays() {
                         <button
                           type="button"
                           onClick={() => setOffsetDirection('before')}
-                          className={`whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-bold transition ${
+                          className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-center text-xs font-bold transition ${
                             offsetDirection === 'before'
                               ? 'bg-indigo-700 text-white shadow-2xs'
                               : 'text-slate-700 hover:text-slate-900'
@@ -1292,7 +1292,7 @@ export default function JpBusinessDays() {
                   })}
                 </div>
 
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[10.5rem_1fr]">
                   <div className="min-w-0">
                     <label
                       htmlFor="payment-tx-date"
@@ -1326,10 +1326,13 @@ export default function JpBusinessDays() {
                       }
                       className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-sky-500 focus:outline-none"
                     >
-                      <option value="before">前営業日倒し（銀行振込実務に多い）</option>
-                      <option value="after">翌営業日送り（民法142条原則・口座振替等）</option>
+                      <option value="before">前営業日倒し（銀行振込の実務）</option>
+                      <option value="after">翌営業日送り（民法原則・口座振替）</option>
                       <option value="none">休日調整なし（約定日そのまま）</option>
                     </select>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      銀行振込は前営業日倒し、民法142条原則や口座振替は翌営業日送りが一般的です。
+                    </p>
                   </div>
                 </div>
 

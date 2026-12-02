@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MASK_OPTIONS,
   maskPiiText,
+  parseStoredCustomTerms,
   passesLuhnCheck,
   restoreMaskedText,
+  serializeCustomTerms,
+  splitCustomTermInput,
 } from '../pii-masker'
 
 describe('pii-masker', () => {
@@ -229,5 +232,45 @@ describe('pii-masker', () => {
     expect(restoreMaskedText(res2.maskedText, res2.entries).restoredText).toBe(
       edgeOrgAndPem
     )
+  })
+
+  it('splits custom term inputs across Japanese/ASCII delimiters while preserving internal spaces and reporting 1-char terms', () => {
+    const split = splitCustomTermInput(
+      ' プロジェクトX、取引先A社, Project Alpha\n森\tプロジェクトX ， B '
+    )
+    expect(split.validTerms).toEqual([
+      'プロジェクトX',
+      '取引先A社',
+      'Project Alpha',
+    ])
+    expect(split.shortTerms).toEqual(['森', 'B'])
+  })
+
+  it('migrates legacy comma/newline/bracket strings and round-trips JSON array storage safely', () => {
+    expect(parseStoredCustomTerms(null)).toEqual([])
+    expect(parseStoredCustomTerms('   ')).toEqual([])
+    expect(parseStoredCustomTerms('[]')).toEqual([])
+    expect(
+      parseStoredCustomTerms('プロジェクトX, 取引先A社\n極秘案件、A')
+    ).toEqual(['プロジェクトX', '取引先A社', '極秘案件'])
+    // 角括弧で始まる旧生文字列（JSONではない）でもクラッシュせず復元すること
+    expect(parseStoredCustomTerms('[社外秘]案件A, テストコード')).toEqual([
+      '[社外秘]案件A',
+      'テストコード',
+    ])
+    // プリミティブJSON（数値文字列）でも安全に処理すること
+    expect(parseStoredCustomTerms('98765')).toEqual(['98765'])
+
+    const serialized = serializeCustomTerms([
+      ' プロジェクトX ',
+      '取引先A社',
+      'A',
+      'プロジェクトX',
+    ])
+    expect(serialized).toBe('["プロジェクトX","取引先A社"]')
+    expect(parseStoredCustomTerms(serialized)).toEqual([
+      'プロジェクトX',
+      '取引先A社',
+    ])
   })
 })
