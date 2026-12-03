@@ -7,6 +7,7 @@ import {
   auditAlwaysOnRuleBudget,
   auditAutoIssueWorkflows,
   auditBrandAndRoleTerminology,
+  auditPiiHoldoutAndPublicClaims,
   auditPostmortemClassification,
   auditPublishedToolSync,
   runOrgMemoryAudit,
@@ -179,6 +180,34 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       const errs2 = auditAutoIssueWorkflows(tmpRoot)
       expect(errs2).toHaveLength(1)
       expect(errs2[0]).toContain("call #2 missing 'found-by:ai' label")
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces blind PII holdout presence and blocks internal 98.9% benchmark claims in public pages/articles (Issue #95 / L-22)', () => {
+    expect(auditPiiHoldoutAndPublicClaims(REPO_ROOT)).toEqual([])
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pii-claim-audit-'))
+    const promoDir = path.join(tmpRoot, 'docs', 'promotions')
+    fs.mkdirSync(promoDir, { recursive: true })
+    try {
+      fs.writeFileSync(
+        path.join(promoDir, 'article.md'),
+        '115件コーパス実測（全体 Recall 98.9% / Precision 100%）'
+      )
+      const errs = auditPiiHoldoutAndPublicClaims(tmpRoot)
+      expect(
+        errs.some((e) => e.includes('Missing independent blind holdout corpus'))
+      ).toBe(true)
+      expect(
+        errs.some((e) => e.includes('Missing independent blind holdout test'))
+      ).toBe(true)
+      expect(
+        errs.some((e) =>
+          e.includes('cites internal PII benchmark score as a public quality claim')
+        )
+      ).toBe(true)
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true })
     }
