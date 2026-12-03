@@ -30,9 +30,18 @@ export interface MaskEntry {
   count: number
 }
 
+export interface MaskSpan {
+  start: number
+  end: number
+  original: string
+  category: PiiCategory
+  token: string
+}
+
 export interface MaskResult {
   maskedText: string
   entries: MaskEntry[]
+  spans: MaskSpan[]
   totalReplacements: number
   countsByCategory: Record<PiiCategory, number>
 }
@@ -75,10 +84,16 @@ const PERSON_STOPWORDS = new Set([
   '客',
   '皆',
   '皆様',
+  'みな',
+  'みんな',
   '担当',
   '担当者',
   'ご担当',
   'ご担当者',
+  'たんとう',
+  'ごたんとう',
+  'たんとうしゃ',
+  'ごたんとうしゃ',
   '関係',
   '関係者',
   '先方',
@@ -95,6 +110,7 @@ const PERSON_STOPWORDS = new Set([
   '社員',
   '開発者',
   '誰',
+  'だれ',
   'どなた',
   '同',
   '仕',
@@ -116,6 +132,7 @@ const PERSON_STOPWORDS = new Set([
   '姫',
   '何',
   '奥',
+  'おく',
   '旦那',
   '主人',
   '子',
@@ -126,10 +143,62 @@ const PERSON_STOPWORDS = new Set([
   '母',
   '嬢',
   '坊',
+  '赤',
+  'お兄',
+  'お姉',
+  'お父',
+  'お母',
+  'おじい',
+  'おばあ',
+  'おじ',
+  'おば',
+  'おこ',
+  'おっ',
+  'お子',
+  'おじょう',
+  'おにい',
+  'おねえ',
+  'おとう',
+  'おかあ',
+  'じい',
+  'ばあ',
+  'にい',
+  'ねえ',
+  'あか',
+  'ぼう',
+  'たく',
+  'まだ',
+  'もう',
+  'まず',
+  'いま',
+  'あとで',
+  'ぜひ',
+  'より',
+  'もっと',
+  'ずっと',
+  'ちゃんと',
   '苦労',
+  'ごくろう',
   '馳走',
+  'ごちそう',
   '愁傷',
   '世話',
+  'おせわ',
+  'お疲れ',
+  '疲れ',
+  'おつかれ',
+  'つかれ',
+  'おかげ',
+  'おたがい',
+  'お互い',
+  'おまちどお',
+  'ごきげん',
+  'おきのどく',
+  'ごめいふく',
+  'おくやみ',
+  'おきゃく',
+  'きゃく',
+  'ありがとう',
   '家族',
   '弊社',
   '貴社',
@@ -163,13 +232,291 @@ const PERSON_STOPWORDS = new Set([
   '課長',
   '社長',
   '専務',
+  '係長',
+  '常務',
   '両',
   '諸',
+  '細',
+  '主',
+  '暴',
+  '大',
+  '明',
+  '暗',
+  '愚',
+  '賢',
+  '若',
+  '老',
+  '国',
   '彼',
   '源',
   '平',
   '本',
+  'こちら',
+  'そちら',
+  'あちら',
+  'どちら',
+  'あなた',
+  'わたし',
+  'わたくし',
+  'きょう',
+  'きのう',
+  'あした',
+  'いつも',
+  'すべて',
+  'おなじ',
+  'べつ',
+  'ｵｷｬｸ',
+  'ﾐﾅ',
+  'ﾀﾝﾄｳ',
+  'ﾀﾝﾄｳｼｬ',
+  'ｵﾂｶﾚ',
 ])
+
+const BARE_PERSON_STOPWORDS = new Set([
+  '未定',
+  '調整中',
+  '確認中',
+  '検討中',
+  '対応中',
+  '準備中',
+  '完了',
+  '不要',
+  '必要',
+  '重要',
+  '至急',
+  '急ぎ',
+  'なし',
+  '無し',
+  'あり',
+  '該当なし',
+  '全員',
+  '各自',
+  '各担当',
+  '募集中',
+  '不在',
+  '代表',
+  '窓口',
+  '事務局',
+  '自動',
+  'システム',
+  'テスト',
+  'サンプル',
+  '不明',
+  '匿名',
+  '以上',
+  '以下',
+  '上記',
+  '下記',
+  '同社',
+  '確認',
+  '了解',
+  '承知',
+  '対応',
+  '検討',
+  '調整',
+  '連絡',
+  '報告',
+  '質問',
+  '相談',
+  '依頼',
+  '共有',
+  '送付',
+  '提出',
+  '更新',
+  '修正',
+  '追加',
+  '削除',
+  '変更',
+  '調査',
+  '準備',
+  '予定',
+  '問題',
+  '大丈夫',
+  '可能',
+  '不可',
+  '新規',
+  '既存',
+  '該当',
+  '対象',
+  '同様',
+  '仕様',
+  '内容',
+  '詳細',
+  '概要',
+  '結果',
+  '原因',
+  '状況',
+  '状態',
+  '方針',
+  '手順',
+  '設定',
+  '環境',
+  '本番',
+  '検証',
+  '評価',
+  '監査',
+  '審査',
+  '承認',
+  '決裁',
+  '申請',
+  '申込',
+  '登録',
+  '解除',
+  '開始',
+  '終了',
+  '再開',
+  '中止',
+  '延期',
+  '案件',
+  '契約',
+  '請求',
+  '見積',
+  '資料',
+  '情報',
+  '書類',
+  '明細',
+  '製品',
+  '商品',
+  'サービス',
+  'データ',
+  'ログ',
+  '特徴',
+  '目標',
+  '課題',
+  '責任',
+  '実績',
+  '予算',
+  '計画',
+  '強み',
+  '弱み',
+  '理念',
+  '戦略',
+  '業務',
+  '役割',
+  '役割分担',
+  '担当業務',
+  '恐縮',
+  '大変恐縮',
+  '感謝',
+  '幸甚',
+  '遺憾',
+  '残念',
+  '不思議',
+  '当然',
+  '事実',
+  '本音',
+  '希望',
+  '要望',
+  '認識',
+  '見解',
+  '判断',
+  '結論',
+  '前提',
+  '条件',
+  '背景',
+  '経緯',
+  '目的',
+  '理由',
+  '根拠',
+  '証拠',
+  '基準',
+  '標準',
+  '原則',
+  '例外',
+  '注意',
+  '警告',
+  '参考',
+  '補足',
+  '追伸',
+  '東京',
+  '大阪',
+  '名古屋',
+  '福岡',
+  '札幌',
+  '日本',
+  'お疲れ様',
+  'ご苦労様',
+  'お世話様',
+])
+
+const BARE_PERSON_NON_NAME_SUFFIX_RE =
+  /(?:株式会社|有限会社|合同会社|合資会社|法人|協会|組合|委員会|事務局|センター|グループ|チーム|プロジェクト|事業部|本部|支店|支社|本社|営業所|工場|店舗|窓口|課長|部長|社長|専務|係長|常務|主任|担当|担当者|責任者|承認者|作成者|済み|予定|完了|不可|可能|不要|必須|あり|なし|無し|[部課室係班局省庁社店会所員者品物書状表図案件点分回日月年時度率値数額費料金税法制性化力感的等他別各全未非無不中済前後用先元側内外上下])$/
+
+const EMAIL_HEADER_GENERIC_NAME_RE =
+  /^(?:no[- ]?reply|noreply|do[- ]?not[- ]?reply|support|customer support|support team|help ?desk|admin|administrator|system|system notification|notification|notifications|info|sales|sales team|billing|billing desk|accounts|security|postmaster|mailer[- ]?daemon|webmaster|github|github actions|google|google alerts|alerts|team|staff|hr|pr|press|contact|inquiry|service|desk|サポート窓口|カスタマーサポート|システム通知|自動送信|事務局|お問い合わせ窓口|お知らせ)$/i
+
+const EMAIL_HEADER_ORG_INDICATOR_RE =
+  /(?:株式会社|有限会社|合同会社|合資会社|一般社団法人|公益社団法人|一般財団法人|公益財団法人|NPO法人|\b(?:Inc|Ltd|Corp|Corporation|LLC|LLP|Co|Company|Group|Team|Desk|Support|Admin|System)\.?$)/i
+
+const SECRET_KEY_PUBLIC_EXACT = new Set([
+  'node_env',
+  'app_env',
+  'rails_env',
+  'flask_env',
+  'env',
+  'environment',
+  'stage',
+  'port',
+  'app_port',
+  'server_port',
+  'host',
+  'hostname',
+  'app_host',
+  'log_level',
+  'tz',
+  'lang',
+  'locale',
+  'region',
+  'aws_region',
+  'aws_default_region',
+  'gcp_region',
+  'azure_region',
+  'public_key',
+  'publishable_key',
+  'stripe_publishable_key',
+  'next_public_stripe_publishable_key',
+  'primary_key',
+  'foreign_key',
+  'sort_key',
+  'partition_key',
+  'cache_key',
+  'routing_key',
+  'group_key',
+  'idempotency_key',
+  'key_name',
+  'key_type',
+  'key_id',
+  'algorithm',
+  'auth_mode',
+  'token_type',
+  'version',
+  'app_version',
+  'build_id',
+  'commit_sha',
+  'git_sha',
+  'type',
+  'kind',
+  'apiversion',
+  'name',
+  'namespace',
+  'replicas',
+])
+
+const SECRET_KEY_PUBLIC_PREFIX_RE =
+  /^(?:next_public_|vite_|public_|react_app_public_|nuxt_public_|is_|has_|enable_|use_|allow_|disable_)/
+const SECRET_KEY_PUBLIC_SUFFIX_RE =
+  /(?:_timeout|_timeout_ms|_enabled|_disable|_disabled|_port|_host|_hostname|_region|_zone|_mode|_level|_count|_size|_ttl|_limit|_length|_expiry|_expires_in|_duration|_interval|_name|_label|_arn|_prefix|_suffix|_path|_dir|_format|_type|_header|_base_url|_url_base)$/
+const SECRET_KEY_NAME_RE =
+  /(?:^|_)(?:password|passwd|passphrase|pwd|secret|private_key|priv_key|signing_key|encryption_key|master_key|api_key|apikey|access_key|secret_key|auth_key|client_secret|webhook_secret|access_token|refresh_token|id_token|auth_token|api_token|bearer_token|jwt_secret|token|credential|credentials|dsn|connection_string|webhook_url|database_url|db_url|postgres_url|postgresql_url|mysql_url|redis_url|mongo_uri|mongodb_uri|amqp_url|broker_url|salt|hmac|tls_key|ssl_key)(?:_|$)/
+const SECRET_URL_KEY_RE =
+  /(?:^|_)(?:dsn|connection_string|webhook_url|database_url|db_url|postgres_url|postgresql_url|mysql_url|redis_url|mongo_uri|mongodb_uri|amqp_url|broker_url)(?:_|$)/
+const SECRET_PASSWORD_KEY_RE =
+  /(?:^|_)(?:password|passwd|passphrase|pwd|secret)(?:_|$)/
+const NON_SECRET_PLACEHOLDER_VALUE_RE =
+  /^(?:true|false|null|nil|none|undefined|empty|changeme|change_me|replace_me|todo|redacted|masked|your[_-][a-z0-9_-]+|\*{3,}|x{4,}|<[^<>]+>|\$\{[^}]+\}|\$[A-Z_][A-Z0-9_]*|\[[A-Z0-9]+_\d+\])$/i
+
+const PHONE_PATTERN_RE =
+  /(?<![0-9A-Za-z-])(?:\+81[-‐‑–—−－ \t]?\d{1,4}[-‐‑–—−－ \t]\d{1,4}[-‐‑–—−－ \t]\d{3,4}|0\d{1,4}[ \t]?\(\d{1,4}\)[ \t‐‑–—−－-]?\d{3,4}|\(0\d{1,4}\)[ \t‐‑–—−－-]?\d{1,4}[-‐‑–—−－ \t]\d{3,4}|0\d{1,4}[-‐‑–—−－]\d{1,4}[-‐‑–—−－]\d{3,4}|0\d{1,4}[ \t\u3000]\d{1,4}[ \t\u3000]\d{3,4}|0[5789]0\d{8}|0120\d{6}|0800\d{7})(?![0-9A-Za-z-])/g
 
 const ORG_PREFIX_RE =
   /(?:株式会社|有限会社|合同会社|合資会社|一般社団法人|公益社団法人|一般財団法人|公益財団法人|特定非営利活動法人|NPO法人)/gu
@@ -193,12 +540,23 @@ const ORG_HIRA_NON_ORG_PREFIX_RE =
   /(?:[のはがをにへとでやも]|から|より|まで|にて|など|これ|それ|あれ|この|その|あの|また|およ|なら)$/
 
 const PERSON_PATTERN_RE =
-  /(?<![A-Za-z0-9\p{Script=Han}\p{Script=Katakana}ー々ヶおご])(?:[\p{Script=Han}々ヶ]{1,5}(?:[ \t\u3000]?[\p{Script=Han}々ヶ]{1,5})?|[\p{Script=Katakana}ー]{2,10}(?:[ \t\u3000・][\p{Script=Katakana}ー]{2,10})?)(?:様(?![式子々相態変替])|さん|氏(?![名族神])|殿(?![堂下様])|部長|課長|社長|専務)/gu
-const PERSON_HONORIFIC_RE = /(?:様|さん|氏|殿|部長|課長|社長|専務)$/
+  /(?<![A-Za-z0-9\p{Script=Han}\p{Script=Katakana}\uFF66-\uFF9Fー々ヶ])(?:(?:[\p{Script=Han}々ヶ]{1,5}(?:[ \t\u3000]?[\p{Script=Han}々ヶ]{1,5})?|[\p{Script=Katakana}ー]{2,10}(?:[ \t\u3000・][\p{Script=Katakana}ー]{2,10})?|[\uFF66-\uFF9F]{2,12}(?:[ \t\u3000][\uFF66-\uFF9F]{2,12})?)(?:[ \t\u3000]?(?:様(?![式子々相態変替])|さん|くん|ちゃん|君(?![主臨])|氏(?![名族神])|殿(?![堂下様]))|(?:部長|課長|社長|専務|係長|常務))|[\p{Script=Han}々ヶ]{1,3}[ \t\u3000]?(?![のはがをにへとでやも])[\p{Script=Hiragana}ー]{2,4}[ \t\u3000]?(?:様(?![式子々相態変替])|さん|くん|ちゃん))/gu
+const PERSON_HIRA_PATTERN_RE =
+  /(?:(?<=^|[\s、。,.「『（(\[:：/／・])|(?<=[^\p{Script=Hiragana}][のはがをにへとでやも]))[\p{Script=Hiragana}ー]{2,8}?(?:[ \t\u3000][\p{Script=Hiragana}ー]{2,6}?)?[ \t\u3000]?(?:様(?![式子々相態変替])|さん|くん(?![でだのな])|ちゃん(?!と(?:し|確認|見|読|書|作|言|話|伝|対応|管理|整理|動|残|守|入|出|取|付|送|届|返|直|整|調べ))|氏(?![名族神])|殿(?![堂下様]))/gu
+const PERSON_HONORIFIC_RE =
+  /[ \t\u3000]?(?:様|さん|くん|ちゃん|君|氏|殿|部長|課長|社長|専務|係長|常務)$/
+const PERSON_FOLLOWING_HONORIFIC_RE =
+  /^[ \t\u3000]?(?:様|さん|くん|ちゃん|君|氏|殿|部長|課長|社長|専務|係長|常務)/
 const PERSON_CORE_SUFFIX_STOP_RE =
   /(?:者|取引先|顧客|会員|各位|皆様|先方|相手|本人|担当|関係|家族|お客)$/
 const PERSON_ROLE_PREFIX_STOP_RE =
   /(?:営業|開発|人事|総務|経理|企画|広報|法務|財務|管理|制作|技術|販売|事業|統括|本部|支店|支社|工場|店舗|弊社|貴社|御社|当社|自社|他社|各社|開発本|営業本|事業本|管理本|統括本)$/
+
+const PERSON_LABEL_RE =
+  /(?:ご?担当者名?|担当|責任者|承認者|決裁者|作成者|起案者|記入者|報告者|連絡先担当|営業担当|窓口担当|お?名前|ご?氏名|氏名|代表者|申込者|申請者|依頼者|送信者|差出人|宛名|署名)[ \t\u3000]*[:：][ \t\u3000]*((?:[\p{Script=Han}々ヶ]{1,4}(?:[ \t\u3000][\p{Script=Han}々ヶ]{1,4})?|[\p{Script=Katakana}ー]{2,10}(?:[ \t\u3000・][\p{Script=Katakana}ー]{2,10})?|[\uFF66-\uFF9F]{2,12}(?:[ \t\u3000][\uFF66-\uFF9F]{2,12})?|[\p{Script=Hiragana}ー]{2,8}(?:[ \t\u3000][\p{Script=Hiragana}ー]{2,6})?|[A-Za-z][A-Za-z.'-]{1,20}[ \t]+[A-Za-z][A-Za-z.'-]{1,20}))(?=$|[\s、。,.（(「『【\[/／・\n\r]|様|さん|くん|君|ちゃん|氏|殿|部長|課長|社長|専務|係長|常務)/gu
+
+const EMAIL_HEADER_DISPLAY_NAME_RE =
+  /^(?:From|To|Cc|CC|Bcc|BCC|Reply-To|Sender)[ \t]*:[ \t]*(?:"([^"\r\n]{2,50})"|([A-Za-z][A-Za-z.'-]{1,24}(?:[ \t]+[A-Za-z][A-Za-z.'-]{1,24}){1,3}|[\p{Script=Han}々ヶ]{1,5}(?:[ \t\u3000][\p{Script=Han}々ヶ]{1,5})?|[\p{Script=Katakana}ー]{2,10}(?:[ \t\u3000・][\p{Script=Katakana}ー]{2,10})?|[\p{Script=Hiragana}ー]{2,10}(?:[ \t\u3000][\p{Script=Hiragana}ー]{2,10})?))[ \t]*<[^>\s@]+@[^>\s@]+>/gmu
 
 const TOKEN_EXACT_RE = /^\[([A-Z0-9]+)_(\d+)\]$/
 const UNRESOLVED_TOKEN_RE =
@@ -405,9 +763,149 @@ function collectOrganizationMatches(text: string): CandidateMatch[] {
   return matches
 }
 
+function normalizeSecretKeyName(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[-\s.]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase()
+}
+
+function isSecretKeyName(rawKey: string): boolean {
+  const norm = normalizeSecretKeyName(rawKey)
+  if (!norm) return false
+  if (SECRET_KEY_PUBLIC_EXACT.has(norm)) return false
+  if (SECRET_KEY_PUBLIC_PREFIX_RE.test(norm)) return false
+  if (SECRET_KEY_PUBLIC_SUFFIX_RE.test(norm)) return false
+  return SECRET_KEY_NAME_RE.test(norm)
+}
+
+function isLikelySecretValue(rawKey: string, value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  if (NON_SECRET_PLACEHOLDER_VALUE_RE.test(trimmed)) return false
+  if (/^Bearer\s+/i.test(trimmed)) return false
+
+  const normKey = normalizeSecretKeyName(rawKey)
+  const isUrlSecretKey = SECRET_URL_KEY_RE.test(normKey)
+  if (/^https?:\/\//i.test(trimmed) && !isUrlSecretKey) return false
+
+  const minLen = SECRET_PASSWORD_KEY_RE.test(normKey) ? 6 : 8
+  if (trimmed.length < minLen) return false
+
+  // 単純な英単語（例: token: expired, password: required）を誤検知しないため、
+  // 長さ12文字未満では2種類以上の文字種または記号・数字の混在を要求する
+  if (trimmed.length < 12) {
+    const classes =
+      Number(/[a-z]/.test(trimmed)) +
+      Number(/[A-Z]/.test(trimmed)) +
+      Number(/\d/.test(trimmed)) +
+      Number(/[^A-Za-z0-9]/.test(trimmed))
+    if (classes < 2) return false
+  }
+
+  return true
+}
+
+function collectKeyValueSecretMatches(text: string): CandidateMatch[] {
+  const matches: CandidateMatch[] = []
+  const seen = new Set<string>()
+  const pushMatch = (start: number, end: number, rawKey: string) => {
+    const value = text.slice(start, end)
+    if (!isSecretKeyName(rawKey) || !isLikelySecretValue(rawKey, value)) return
+    const key = `${start}:${end}`
+    if (seen.has(key)) return
+    seen.add(key)
+    matches.push({
+      start,
+      end,
+      original: value,
+      category: 'apiKey',
+      priority: 90,
+    })
+  }
+
+  let m: RegExpExecArray | null
+
+  // 1. JSON / JS / YAML / ENV の引用符付きキー＆引用符付き値 ("api_key": "...")
+  const quotedKvRe =
+    /(?:"([A-Za-z][A-Za-z0-9_.-]{1,63})"|'([A-Za-z][A-Za-z0-9_.-]{1,63})')[ \t]*[:=][ \t]*(?:"([^"\r\n]{6,2048})"|'([^'\r\n]{6,2048})')/g
+  while ((m = quotedKvRe.exec(text)) !== null) {
+    const key = m[1] || m[2] || ''
+    const val = m[3] ?? m[4] ?? ''
+    if (!val) continue
+    const valStart = m.index + m[0].lastIndexOf(val)
+    pushMatch(valStart, valStart + val.length, key)
+  }
+
+  // 2. 非引用符キー＋引用符付き値 (API_SECRET="...", password: '...')
+  const unquotedKeyQuotedValRe =
+    /(?<![A-Za-z0-9_.-])([A-Za-z][A-Za-z0-9_.-]{1,63})[ \t]*[:=][ \t]*(?:"([^"\r\n]{6,2048})"|'([^'\r\n]{6,2048})')/g
+  while ((m = unquotedKeyQuotedValRe.exec(text)) !== null) {
+    const key = m[1] || ''
+    const val = m[2] ?? m[3] ?? ''
+    if (!val) continue
+    const valStart = m.index + m[0].lastIndexOf(val)
+    pushMatch(valStart, valStart + val.length, key)
+  }
+
+  // 3. ENV / クエリ / ログ形式の KEY=value (AWS_SECRET_ACCESS_KEY=...)
+  const envKvRe =
+    /(?<![A-Za-z0-9_.-])([A-Za-z][A-Za-z0-9_.-]{1,63})[ \t]*=[ \t]*([A-Za-z0-9._~+/=!@#$%^&*:-]{6,2048})(?=$|[\s,;)\\\]}<>、。'"`])/g
+  while ((m = envKvRe.exec(text)) !== null) {
+    const key = m[1] || ''
+    let val = m[2] || ''
+    if (!val) continue
+    // URLクエリパラメータの場合は & または # で値を打ち切る
+    const prevChar = m.index > 0 ? text[m.index - 1] : ''
+    if (prevChar === '?' || prevChar === '&') {
+      const cut = val.search(/[&#]/)
+      if (cut >= 0) val = val.slice(0, cut)
+    }
+    if (!val) continue
+    const eqPos = m[0].indexOf('=')
+    const valOffsetInMatch = m[0].indexOf(val, eqPos + 1)
+    if (valOffsetInMatch < 0) continue
+    const valStart = m.index + valOffsetInMatch
+    pushMatch(valStart, valStart + val.length, key)
+  }
+
+  // 4. YAML / ヘッダ / ログ形式の key: value (x-api-key: ..., client_secret: ...)
+  const colonKvRe =
+    /(?:^|[\n\r{(, \t])([A-Za-z][A-Za-z0-9_-]{2,63})[ \t]*:[ \t]+([A-Za-z0-9._~+/=!@#$%^&*:-]{6,2048})(?=$|[\s,;)\\\]}<>、。'"`])/gm
+  while ((m = colonKvRe.exec(text)) !== null) {
+    const key = m[1] || ''
+    const val = m[2] || ''
+    if (!val) continue
+    const colonPos = m[0].indexOf(':')
+    const valOffsetInMatch = m[0].indexOf(val, colonPos + 1)
+    if (valOffsetInMatch < 0) continue
+    const valStart = m.index + valOffsetInMatch
+    pushMatch(valStart, valStart + val.length, key)
+  }
+
+  return matches
+}
+
+function isValidJapanesePhone(matched: string): boolean {
+  if (matched.startsWith('+81')) {
+    const nationalDigits = matched.slice(3).replace(/\D/g, '')
+    return /^[1-9]\d{8,9}$/.test(nationalDigits)
+  }
+  const digits = matched.replace(/\D/g, '')
+  if (digits.length === 10) {
+    return /^0[1-9]\d{8}$/.test(digits)
+  }
+  if (digits.length === 11) {
+    return /^(?:0[5789]0\d{8}|0800\d{7})$/.test(digits)
+  }
+  return false
+}
+
 function isLikelyPersonNameMatch(matched: string): boolean {
-  const honorific = matched.match(PERSON_HONORIFIC_RE)?.[0] || ''
-  const core = matched.slice(0, matched.length - honorific.length).trim()
+  const rawHonorific = matched.match(PERSON_HONORIFIC_RE)?.[0] || ''
+  const honorific = rawHonorific.trim()
+  const core = matched.slice(0, matched.length - rawHonorific.length).trim()
   if (!core || PERSON_STOPWORDS.has(core)) return false
   if (PERSON_CORE_SUFFIX_STOP_RE.test(core)) return false
   if (
@@ -421,12 +919,210 @@ function isLikelyPersonNameMatch(matched: string): boolean {
     return false
   }
   if (
-    /^(?:部長|課長|社長|専務)$/.test(honorific) &&
+    /^(?:部長|課長|社長|専務|係長|常務)$/.test(honorific) &&
     PERSON_ROLE_PREFIX_STOP_RE.test(core)
   ) {
     return false
   }
   return true
+}
+
+const LEADING_DEPT_OR_ROLE_TOKEN_RE =
+  /(?:部|課|室|係|班|局|省|庁|社|店|会|所|長|役|員|担当|担当者|責任者|承認者|宛|支店|支社|本社|営業所|事業部|本部|センター|窓口|事務局|グループ|チーム)$/
+
+function trimLeadingDeptOrRolePrefix(
+  matched: string,
+  start: number,
+  hasHonorific: boolean
+): { text: string; start: number } {
+  const rawHonorific = hasHonorific
+    ? matched.match(PERSON_HONORIFIC_RE)?.[0] || ''
+    : ''
+  const core = matched.slice(0, matched.length - rawHonorific.length)
+  const spaceMatch = core.match(/^([^\s\u3000]+)([ \t\u3000]+)(.+)$/)
+  if (!spaceMatch) return { text: matched, start }
+  const [, firstToken, spaces] = spaceMatch
+  if (
+    LEADING_DEPT_OR_ROLE_TOKEN_RE.test(firstToken) ||
+    PERSON_STOPWORDS.has(firstToken) ||
+    BARE_PERSON_STOPWORDS.has(firstToken)
+  ) {
+    const offset = firstToken.length + spaces.length
+    return {
+      text: matched.slice(offset),
+      start: start + offset,
+    }
+  }
+  return { text: matched, start }
+}
+
+function collectHonorificPersonMatches(
+  text: string,
+  regex: RegExp,
+  priority: number
+): CandidateMatch[] {
+  const matches: CandidateMatch[] = []
+  const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`
+  const re = new RegExp(regex.source, flags)
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    const rawMatched = m[0]
+    if (!rawMatched) {
+      re.lastIndex += 1
+      continue
+    }
+    const trimmed = trimLeadingDeptOrRolePrefix(rawMatched, m.index, true)
+    if (!isLikelyPersonNameMatch(trimmed.text)) continue
+    matches.push({
+      start: trimmed.start,
+      end: trimmed.start + trimmed.text.length,
+      original: trimmed.text,
+      category: 'personName',
+      priority,
+    })
+  }
+  return matches
+}
+
+function isLikelyBarePersonName(candidate: string): boolean {
+  const core = candidate.trim()
+  if (!core) return false
+  if (PERSON_STOPWORDS.has(core) || BARE_PERSON_STOPWORDS.has(core)) return false
+  if (PERSON_CORE_SUFFIX_STOP_RE.test(core)) return false
+  if (BARE_PERSON_NON_NAME_SUFFIX_RE.test(core)) return false
+  if (PERSON_ROLE_PREFIX_STOP_RE.test(core)) return false
+  const compact = core.replace(/[ \t\u3000・]/g, '')
+  if (compact.length < 1) return false
+  if (/^[\p{Script=Hiragana}ー]+$/u.test(compact) && compact.length < 2) {
+    return false
+  }
+  return true
+}
+
+function collectEmailHeaderPersonMatches(text: string): CandidateMatch[] {
+  const matches: CandidateMatch[] = []
+  const re = new RegExp(
+    EMAIL_HEADER_DISPLAY_NAME_RE.source,
+    EMAIL_HEADER_DISPLAY_NAME_RE.flags
+  )
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    const rawName = (m[1] ?? m[2] ?? '').trim()
+    if (!rawName) continue
+    if (EMAIL_HEADER_GENERIC_NAME_RE.test(rawName)) continue
+    if (EMAIL_HEADER_ORG_INDICATOR_RE.test(rawName)) continue
+    if (PERSON_STOPWORDS.has(rawName) || BARE_PERSON_STOPWORDS.has(rawName)) {
+      continue
+    }
+    const colonIdx = m[0].indexOf(':')
+    const nameOffset = m[0].indexOf(rawName, colonIdx + 1)
+    if (nameOffset < 0) continue
+    const start = m.index + nameOffset
+    matches.push({
+      start,
+      end: start + rawName.length,
+      original: rawName,
+      category: 'personName',
+      priority: 62,
+    })
+  }
+  return matches
+}
+
+function collectLabelPersonMatches(text: string): CandidateMatch[] {
+  const matches: CandidateMatch[] = []
+  const re = new RegExp(PERSON_LABEL_RE.source, PERSON_LABEL_RE.flags)
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    const rawName = (m[1] || '').trim()
+    if (!rawName) continue
+    const sepIdx = m[0].search(/[:：]/)
+    const nameOffset = m[0].indexOf(rawName, sepIdx + 1)
+    if (nameOffset < 0) continue
+    const rawStart = m.index + nameOffset
+    const trimmed = trimLeadingDeptOrRolePrefix(rawName, rawStart, false)
+    const start = trimmed.start
+    const end = start + trimmed.text.length
+    // 直後に敬称・役職が続く場合は敬称付きルール(priority 60)に委ねる
+    if (PERSON_FOLLOWING_HONORIFIC_RE.test(text.slice(end))) continue
+    if (!isLikelyBarePersonName(trimmed.text)) continue
+    matches.push({
+      start,
+      end,
+      original: trimmed.text,
+      category: 'personName',
+      priority: 58,
+    })
+  }
+  return matches
+}
+
+function collectSelfIntroPersonMatches(
+  text: string,
+  orgMatches: CandidateMatch[]
+): CandidateMatch[] {
+  const matches: CandidateMatch[] = []
+  const seen = new Set<string>()
+  const pushName = (start: number, end: number) => {
+    const name = text.slice(start, end)
+    if (!isLikelyBarePersonName(name)) return
+    const key = `${start}:${end}`
+    if (seen.has(key)) return
+    seen.add(key)
+    matches.push({
+      start,
+      end,
+      original: name,
+      category: 'personName',
+      priority: 57,
+    })
+  }
+
+  // 1. 検出済み法人名の直後: 「合同会社ミライ設計の中村です」「株式会社〇〇 営業部の佐藤と申します」
+  const afterOrgIntroRe =
+    /^(?:[ \t\u3000]?[\p{Script=Han}\p{Script=Katakana}A-Za-z0-9]{1,10}(?:部|課|室|係|チーム|グループ|支店|支社|事業部))?の([\p{Script=Han}々ヶ]{1,4}(?:[ \t\u3000]?[\p{Script=Han}々ヶ]{1,4})?|[\p{Script=Katakana}ー]{2,10}(?:[ \t\u3000・][\p{Script=Katakana}ー]{2,10})?)(?:です|と申します|でございます)(?=[。、.,！!？?\s]|$)/u
+  for (const org of orgMatches) {
+    const rest = text.slice(org.end)
+    const m = rest.match(afterOrgIntroRe)
+    if (m && m[1]) {
+      const nameOffset = m[0].indexOf('の') + 1
+      const start = org.end + nameOffset
+      pushName(start, start + m[1].length)
+    }
+  }
+
+  // 2. 所属句の直後: 「弊社の佐藤です」「営業部の鈴木と申します」
+  const deptIntroRe =
+    /(?:弊社|当社|[\p{Script=Han}\p{Script=Katakana}]{1,8}(?:部|課|室|チーム|グループ))の([\p{Script=Han}々ヶ]{1,4}(?:[ \t\u3000]?[\p{Script=Han}々ヶ]{1,4})?)(?:です|と申します|でございます)(?=[。、.,！!？?\s]|$)/gu
+  let m: RegExpExecArray | null
+  while ((m = deptIntroRe.exec(text)) !== null) {
+    if (!m[1]) continue
+    const noIdx = m[0].lastIndexOf('の')
+    const start = m.index + noIdx + 1
+    pushName(start, start + m[1].length)
+  }
+
+  // 3. 明示的名乗り動詞: 「中村と申します」「佐々木優子と申します」
+  const moushimasuRe =
+    /(?:^|[\n\r。！？!?\s、,「『（(の])([\p{Script=Han}々ヶ]{1,4}(?:[ \t\u3000]?[\p{Script=Han}々ヶ]{1,4})?|[\p{Script=Katakana}ー]{2,10}(?:[ \t\u3000・][\p{Script=Katakana}ー]{2,10})?)(?:と申します)/gu
+  while ((m = moushimasuRe.exec(text)) !== null) {
+    if (!m[1]) continue
+    const start = m.index + (m[0].length - 'と申します'.length - m[1].length)
+    pushName(start, start + m[1].length)
+  }
+
+  // 4. 文頭名乗り＋挨拶後続: 「佐々木優子です。よろしくお願いいたします。」
+  const sentenceStartIntroRe =
+    /(?:^|[\n\r。！？!?])[ \t\u3000]*([\p{Script=Han}々ヶ]{2,5}(?:[ \t\u3000][\p{Script=Han}々ヶ]{1,4})?)(?:です|でございます)(?=[。、.,！!\s]*(?:よろしく|宜しく|お世話|先ほど|先程|ご連絡|ご無沙汰|失礼|はじめまして|初めて|お疲れ様|おつかれさま))/gu
+  while ((m = sentenceStartIntroRe.exec(text)) !== null) {
+    if (!m[1]) continue
+    const nameOffset = m[0].lastIndexOf(m[1])
+    if (nameOffset < 0) continue
+    const start = m.index + nameOffset
+    pushName(start, start + m[1].length)
+  }
+
+  return matches
 }
 
 function normalizeToken(raw: string): string {
@@ -466,6 +1162,7 @@ export function maskPiiText(
     return {
       maskedText: '',
       entries: existingEntries.map((e) => ({ ...e, count: 0 })),
+      spans: [],
       totalReplacements: 0,
       countsByCategory,
     }
@@ -487,12 +1184,12 @@ export function maskPiiText(
     candidates.push(...collectPatternMatches(text, re, 'custom', 100))
   }
 
-  // 2. 秘密鍵・APIキー・トークン
+  // 2. 秘密鍵・APIキー・トークン（既知形式＋KEY=値/JSON秘密値ヒューリスティック）
   if (options.apiKey) {
     candidates.push(
       ...collectPatternMatches(
         text,
-        /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+        /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]{1,16384}?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
         'apiKey',
         95
       ),
@@ -504,7 +1201,7 @@ export function maskPiiText(
       ),
       ...collectPatternMatches(
         text,
-        /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,})\b/g,
+        /\b(?:sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|A(?:KIA|SIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,})\b/g,
         'apiKey',
         93
       ),
@@ -513,7 +1210,14 @@ export function maskPiiText(
         /Bearer\s+[A-Za-z0-9._~+/=-]{16,}/g,
         'apiKey',
         92
-      )
+      ),
+      ...collectPatternMatches(
+        text,
+        /(?<=Authorization[ \t]*:[ \t]*)Basic\s+[A-Za-z0-9+/=]{12,}/g,
+        'apiKey',
+        92
+      ),
+      ...collectKeyValueSecretMatches(text)
     )
   }
 
@@ -529,12 +1233,12 @@ export function maskPiiText(
     )
   }
 
-  // 4. クレジットカード番号候補（Luhn検証付きで誤検知抑制）
+  // 4. クレジットカード番号候補（Luhn検証付きで誤検知抑制・Amex 4-6-5形式対応）
   if (options.creditCard) {
     candidates.push(
       ...collectPatternMatches(
         text,
-        /(?<![0-9A-Za-z-])(?:\d{4}[-\s]?){3}\d{1,7}(?![0-9A-Za-z-])/g,
+        /(?<![0-9A-Za-z-])(?:(?:\d{4}[-\s]?){3}\d{1,7}|\d{4}[-\s]\d{6}[-\s]\d{5})(?![0-9A-Za-z-])/g,
         'creditCard',
         82,
         (matched) => passesLuhnCheck(matched.replace(/[-\s]/g, ''))
@@ -542,24 +1246,25 @@ export function maskPiiText(
     )
   }
 
-  // 5. 電話番号（国内固定・携帯・フリーダイヤル）
+  // 5. 電話番号（国内固定・携帯・フリーダイヤル・括弧/空白区切り・+81国際表記）
   if (options.phone) {
     candidates.push(
       ...collectPatternMatches(
         text,
-        /(?<![0-9A-Za-z-])(?:0\d{1,4}-\d{1,4}-\d{3,4}|\(0\d{1,4}\)\s?\d{1,4}-\d{3,4}|0[789]0\d{8}|0120\d{6}|0800\d{7})(?![0-9A-Za-z-])/g,
+        PHONE_PATTERN_RE,
         'phone',
-        80
+        80,
+        isValidJapanesePhone
       )
     )
   }
 
-  // 6. 12桁番号候補（マイナンバー等）
+  // 6. 12桁番号候補（マイナンバー等・スペース区切り16桁IDへの部分一致を防止）
   if (options.myNumber) {
     candidates.push(
       ...collectPatternMatches(
         text,
-        /(?<![0-9A-Za-z-])\d{4}[-\s]?\d{4}[-\s]?\d{4}(?![0-9A-Za-z-])/g,
+        /(?<![0-9A-Za-z-])(?<!\d[ \t])\d{4}[-\s]?\d{4}[-\s]?\d{4}(?![0-9A-Za-z-])(?![ \t]\d)/g,
         'myNumber',
         78
       )
@@ -591,20 +1296,22 @@ export function maskPiiText(
   }
 
   // 9. 法人名パターン（日本語助詞境界・接頭/接尾対応）
+  const orgMatches =
+    options.organization || options.personName
+      ? collectOrganizationMatches(text)
+      : []
   if (options.organization) {
-    candidates.push(...collectOrganizationMatches(text))
+    candidates.push(...orgMatches)
   }
 
-  // 10. 日本語氏名＋敬称パターン（助詞直後対応・誤爆ストップワード除外）
+  // 10. 氏名パターン（敬称/役職・ひらがな/半角カナ・メールヘッダ・ラベル・名乗り）
   if (options.personName) {
     candidates.push(
-      ...collectPatternMatches(
-        text,
-        PERSON_PATTERN_RE,
-        'personName',
-        60,
-        isLikelyPersonNameMatch
-      )
+      ...collectEmailHeaderPersonMatches(text),
+      ...collectHonorificPersonMatches(text, PERSON_PATTERN_RE, 60),
+      ...collectHonorificPersonMatches(text, PERSON_HIRA_PATTERN_RE, 59),
+      ...collectLabelPersonMatches(text),
+      ...collectSelfIntroPersonMatches(text, orgMatches)
     )
   }
 
@@ -655,6 +1362,7 @@ export function maskPiiText(
 
   let cursor = 0
   const chunks: string[] = []
+  const spans: MaskSpan[] = []
   let totalReplacements = 0
 
   for (const match of accepted) {
@@ -680,6 +1388,13 @@ export function maskPiiText(
     entry.count += 1
     countsByCategory[match.category] += 1
     totalReplacements += 1
+    spans.push({
+      start: match.start,
+      end: match.end,
+      original: match.original,
+      category: match.category,
+      token: entry.token,
+    })
     chunks.push(entry.token)
     cursor = match.end
   }
@@ -688,6 +1403,7 @@ export function maskPiiText(
   return {
     maskedText: chunks.join(''),
     entries: Array.from(entriesMap.values()),
+    spans,
     totalReplacements,
     countsByCategory,
   }

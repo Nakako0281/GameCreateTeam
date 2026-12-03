@@ -47,7 +47,7 @@ const CATEGORY_LABELS: { key: keyof Omit<MaskOptions, 'customTerms'>; label: str
   { key: 'postalCode', label: '郵便番号' },
   { key: 'ipv4', label: 'IPv4アドレス' },
   { key: 'organization', label: '法人名' },
-  { key: 'personName', label: '氏名＋敬称' },
+  { key: 'personName', label: '氏名（敬称・文脈）' },
 ]
 
 const CATEGORY_BADGE_NAME: Record<PiiCategory, string> = {

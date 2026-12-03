@@ -302,6 +302,88 @@ export function auditPostmortemClassification(
   return errors
 }
 
+const INTERNAL_PII_BENCHMARK_CLAIM_RE =
+  /(?:115件コーパス実測|115件の(?:実務)?コーパス[^\n]*98\.9%|Recall\s*98\.9%|98\.9%\s*\/\s*Precision\s*100|Recall\s*99\.2%)/i
+
+function collectFilesRecursive(dir, extFilter) {
+  const results = []
+  if (!fs.existsSync(dir)) return results
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...collectFilesRecursive(full, extFilter))
+    } else if (entry.isFile() && extFilter(entry.name)) {
+      results.push(full)
+    }
+  }
+  return results
+}
+
+export function auditPiiHoldoutAndPublicClaims(root = process.cwd()) {
+  const errors = []
+
+  const holdoutCorpusPath = path.join(
+    root,
+    'src',
+    'lib',
+    'tools',
+    '__tests__',
+    'fixtures',
+    'pii-holdout-corpus.json'
+  )
+  const holdoutTestPath = path.join(
+    root,
+    'src',
+    'lib',
+    'tools',
+    '__tests__',
+    'pii-holdout.test.ts'
+  )
+  if (!fs.existsSync(holdoutCorpusPath)) {
+    errors.push(
+      '[PiiHoldout] Missing independent blind holdout corpus: src/lib/tools/__tests__/fixtures/pii-holdout-corpus.json'
+    )
+  }
+  if (!fs.existsSync(holdoutTestPath)) {
+    errors.push(
+      '[PiiHoldout] Missing independent blind holdout test: src/lib/tools/__tests__/pii-holdout.test.ts'
+    )
+  }
+
+  const scanTargets = [
+    ...collectFilesRecursive(path.join(root, 'src', 'pages'), (n) =>
+      n.endsWith('.astro')
+    ),
+    ...collectFilesRecursive(
+      path.join(root, 'src', 'components'),
+      (n) => n.endsWith('.ts') || n.endsWith('.tsx')
+    ),
+    ...collectFilesRecursive(path.join(root, 'src', 'data'), (n) =>
+      n.endsWith('.ts')
+    ),
+    ...collectFilesRecursive(path.join(root, 'docs', 'promotions'), (n) =>
+      n.endsWith('.md')
+    ),
+  ]
+  const readmePath = path.join(root, 'README.md')
+  if (fs.existsSync(readmePath)) {
+    scanTargets.push(readmePath)
+  }
+
+  for (const fullPath of scanTargets) {
+    const rel = path.relative(root, fullPath)
+    const content = fs.readFileSync(fullPath, 'utf-8')
+    const hit = content.match(INTERNAL_PII_BENCHMARK_CLAIM_RE)
+    if (hit) {
+      errors.push(
+        `[PiiHoldout] ${rel} cites internal PII benchmark score as a public quality claim ("${hit[0]}"). Remove internal benchmark claims and cite only independent blind holdout results (Issue #95 / L-22).`
+      )
+    }
+  }
+
+  return errors
+}
+
 function extractTopLevelArrayObjects(sourceText, marker) {
   const markerIdx = sourceText.indexOf(marker)
   if (markerIdx < 0) return []
@@ -646,9 +728,10 @@ export function runOrgMemoryAudit({
     }
   }
 
-  // 公開ツール5ファイル横断同期・旧ブランド/廃止呼称ドリフト・POSTMORTEM分類監査（L-17, L-18, Issue #56）
+  // 公開ツール5ファイル横断同期・旧ブランド/廃止呼称ドリフト・POSTMORTEM分類・PIIホールドアウト監査（L-17, L-18, L-22, Issue #56, #95）
   errors.push(...auditPublishedToolSync(root))
   errors.push(...auditBrandAndRoleTerminology(root))
+  errors.push(...auditPiiHoldoutAndPublicClaims(root))
   const postmortemPath = path.join(root, 'docs', 'POSTMORTEM_AND_LESSONS.md')
   if (fs.existsSync(postmortemPath)) {
     errors.push(

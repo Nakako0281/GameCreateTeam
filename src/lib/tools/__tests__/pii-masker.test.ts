@@ -273,4 +273,214 @@ describe('pii-masker', () => {
       '取引先A社',
     ])
   })
+
+  it('passes all 15 external advisor probe sentences (Issue #95 regression) with lossless round-trip', () => {
+    const fakeAwsSecret = ['wJalrXUtnFEMI/', 'K7MDENG/bPxRfiCYEXAMPLEKEY'].join(
+      ''
+    )
+    const probes: Array<{
+      text: string
+      mustMask: Array<{ category: string; original: string }>
+      mustNotMask?: string[]
+    }> = [
+      {
+        text: '山田花子さん、来週の打ち合わせよろしくお願いします。',
+        mustMask: [{ category: 'personName', original: '山田花子さん' }],
+      },
+      {
+        text: '鈴木部長から承認をもらいました。',
+        mustMask: [{ category: 'personName', original: '鈴木部長' }],
+      },
+      {
+        text: 'お世話になっております。合同会社ミライ設計の中村です。',
+        mustMask: [
+          { category: 'organization', original: '合同会社ミライ設計' },
+          { category: 'personName', original: '中村' },
+        ],
+      },
+      {
+        text: '担当者：小林 健一（営業部）',
+        mustMask: [{ category: 'personName', original: '小林 健一' }],
+        mustNotMask: ['営業部'],
+      },
+      {
+        text: '渡辺くんが資料を作成済みです',
+        mustMask: [{ category: 'personName', original: '渡辺くん' }],
+      },
+      {
+        text: 'From: Kenji Ito <kenji.ito@example.org>',
+        mustMask: [
+          { category: 'personName', original: 'Kenji Ito' },
+          { category: 'email', original: 'kenji.ito@example.org' },
+        ],
+      },
+      {
+        text: '連絡先は 03(1234)5678 または 080 1111 2222 です',
+        mustMask: [
+          { category: 'phone', original: '03(1234)5678' },
+          { category: 'phone', original: '080 1111 2222' },
+        ],
+      },
+      {
+        text: '〒150-0002 東京都渋谷区渋谷2-21-1 ヒカリエ 12F',
+        mustMask: [{ category: 'postalCode', original: '〒150-0002' }],
+      },
+      {
+        text: '昨日、伊藤さんと加藤さんがお客様先（有限会社サクラ食品）を訪問しました。',
+        mustMask: [
+          { category: 'personName', original: '伊藤さん' },
+          { category: 'personName', original: '加藤さん' },
+          { category: 'organization', original: '有限会社サクラ食品' },
+        ],
+        mustNotMask: ['お客様'],
+      },
+      {
+        text: 'ご請求先：一般社団法人みどり協会 経理部 吉田様',
+        mustMask: [
+          { category: 'organization', original: '一般社団法人みどり協会' },
+          { category: 'personName', original: '吉田様' },
+        ],
+        mustNotMask: ['経理部'],
+      },
+      {
+        text: '生年月日 1985年4月12日、マイナンバー 1234 5678 9012',
+        mustMask: [{ category: 'myNumber', original: '1234 5678 9012' }],
+      },
+      {
+        text: `AWS_SECRET_ACCESS_KEY=${fakeAwsSecret}`,
+        mustMask: [{ category: 'apiKey', original: fakeAwsSecret }],
+      },
+      {
+        text: 'さとうたろう様（ひらがな表記の顧客名）',
+        mustMask: [{ category: 'personName', original: 'さとうたろう様' }],
+      },
+      {
+        text: 'ｻﾄｳ ﾀﾛｳ 様（半角カナ）',
+        mustMask: [{ category: 'personName', original: 'ｻﾄｳ ﾀﾛｳ 様' }],
+      },
+      {
+        text: '佐々木優子です。よろしくお願いいたします。',
+        mustMask: [{ category: 'personName', original: '佐々木優子' }],
+      },
+    ]
+
+    for (const probe of probes) {
+      const res = maskPiiText(probe.text, DEFAULT_MASK_OPTIONS)
+      for (const expected of probe.mustMask) {
+        expect(
+          res.entries,
+          `Missing expected mask ${JSON.stringify(expected)} in "${probe.text}". Got: ${JSON.stringify(res.entries)}`
+        ).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              category: expected.category,
+              original: expected.original,
+            }),
+          ])
+        )
+        expect(res.maskedText).not.toContain(expected.original)
+      }
+      for (const safe of probe.mustNotMask ?? []) {
+        expect(res.maskedText).toContain(safe)
+      }
+      const restored = restoreMaskedText(res.maskedText, res.entries)
+      expect(restored.restoredText).toBe(probe.text)
+      expect(restored.unresolvedTokens).toEqual([])
+    }
+  })
+
+  it('detects KEY=value and JSON secrets while ignoring public config keys and non-secret placeholders', () => {
+    const input = [
+      'NODE_ENV=production',
+      'PORT=8080',
+      'PUBLIC_KEY=pk_public_visible_123456',
+      'DB_PASSWORD=MySup3rSecretPass!2026',
+      '{"clientSecret": "cs_9876543210abcdef", "tokenType": "Bearer", "api_token": "tok_alpha_beta_998877"}',
+      'token: expired',
+      'password: required',
+      'STRIPE_WEBHOOK_SECRET=wh_live_synthetic_9988776655',
+    ].join('\n')
+
+    const res = maskPiiText(input, DEFAULT_MASK_OPTIONS)
+    const secrets = res.entries
+      .filter((e) => e.category === 'apiKey')
+      .map((e) => e.original)
+
+    expect(secrets).toEqual([
+      'MySup3rSecretPass!2026',
+      'cs_9876543210abcdef',
+      'tok_alpha_beta_998877',
+      'wh_live_synthetic_9988776655',
+    ])
+    expect(res.maskedText).toContain('NODE_ENV=production')
+    expect(res.maskedText).toContain('PORT=8080')
+    expect(res.maskedText).toContain('PUBLIC_KEY=pk_public_visible_123456')
+    expect(res.maskedText).toContain('"tokenType": "Bearer"')
+    expect(res.maskedText).toContain('token: expired')
+    expect(res.maskedText).toContain('password: required')
+  })
+
+  it('does not falsely mask ordinary Japanese sentences ending with です or generic email headers', () => {
+    const safeLines = [
+      '確認済みです。よろしくお願いいたします。',
+      '対応中です。よろしくお願いします。',
+      '以上です。よろしくお願いします。',
+      'お疲れ様です。お世話になっております。',
+      'From: Support Team <support@example.com>',
+      '担当者：未定',
+      '担当：営業部',
+      '担当者：ご担当者様',
+      '日付 03 12 2025 に会議があります。',
+      '注文番号: 4111 1111 1111 1112',
+      '本日はたくさんの資料があります。質問がたくさんあります。',
+      'まだちゃんと確認していません。もうちゃんと対応済みです。',
+      'システムがうごくんです。資料がとどくんです。',
+      'お子さん向けの案内です。おじさんとおばさん。',
+      '弊社の特徴です。営業部の目標です。開発部の課題です。当社の責任です。',
+      '大変恐縮です。よろしくお願いいたします。',
+    ]
+
+    for (const line of safeLines) {
+      const res = maskPiiText(line, DEFAULT_MASK_OPTIONS)
+      const nonEmailEntries = res.entries.filter((e) => e.category !== 'email')
+      expect(
+        nonEmailEntries,
+        `Unexpected non-email mask in "${line}": ${JSON.stringify(nonEmailEntries)}`
+      ).toEqual([])
+    }
+  })
+
+  it('catches なお+personName, DATABASE_URL, Basic auth, standalone Stripe/GitHub/AWS-STS keys, and >256-char secrets (03 audit)', () => {
+    const longSecret = 'tok_' + 'aB3dE5fG7h'.repeat(30)
+    const fakeStripeTest = ['sk_test_', '1234567890abcdef123456'].join('')
+    const fakeWhsec = ['whsec_', 'abcdef1234567890abcdef'].join('')
+    const fakeGhPat = ['github_pat_', '11AAAAAA00000000000000_BBBBBB'].join('')
+    const fakeAwsSts = ['ASIA', '1234567890ABCDEF'].join('')
+    const fakeBasic = 'Basic YWRtaW46U3VwZXJTZWNyZXQh'
+    const fakeDbUrl = 'postgres://admin:S3cr3tPass!@db.internal:5432/prod'
+
+    const input = [
+      'なお佐藤様およびなお鈴木部長へも共有済みです。',
+      `DATABASE_URL=${fakeDbUrl}`,
+      `Authorization: ${fakeBasic}`,
+      `LONG_OAUTH_TOKEN=${longSecret}`,
+      `Tokens: ${fakeStripeTest} / ${fakeWhsec} / ${fakeGhPat} / ${fakeAwsSts}`,
+    ].join('\n')
+
+    const res = maskPiiText(input, DEFAULT_MASK_OPTIONS)
+    expect(res.maskedText).not.toContain('佐藤様')
+    expect(res.maskedText).not.toContain('鈴木部長')
+    expect(res.maskedText).not.toContain(fakeDbUrl)
+    expect(res.maskedText).not.toContain(fakeBasic)
+    expect(res.maskedText).not.toContain(longSecret)
+    expect(res.maskedText).not.toContain(fakeStripeTest)
+    expect(res.maskedText).not.toContain(fakeWhsec)
+    expect(res.maskedText).not.toContain(fakeGhPat)
+    expect(res.maskedText).not.toContain(fakeAwsSts)
+    expect(res.spans.length).toBe(res.totalReplacements)
+
+    const restored = restoreMaskedText(res.maskedText, res.entries)
+    expect(restored.restoredText).toBe(input)
+    expect(restored.unresolvedTokens).toEqual([])
+  })
 })
