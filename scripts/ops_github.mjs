@@ -125,20 +125,38 @@ const STANDARD_LABELS = [
     description: '通常優先（計画順）',
   },
   {
-    name: 'found-by:ai',
+    name: 'found-by:ai-judgment',
     color: '0e8a16',
-    description: 'AI自身が自律的に発見・起票した不具合や改善課題',
+    description: 'AIが監査・探索・判断により自律発見した不具合や改善課題',
+  },
+  {
+    name: 'found-by:ai-automation',
+    color: '1d76db',
+    description: 'cron・監視・CIなどの自動定型検知により起票された課題',
   },
   {
     name: 'found-by:human',
     color: 'fbca04',
-    description: '人間（メンバー・責任者・アドバイザー）が発見・指摘した不具合や改善課題',
+    description: '組織内の人間（責任者・メンバー）が発見・指摘した不具合や改善課題',
+  },
+  {
+    name: 'found-by:external',
+    color: 'e99695',
+    description: '組織外のレビュー（外部アドバイザー・利用者）で発見・指摘された課題',
   },
   {
     name: 'origin:planned',
     color: 'cfd3d7',
     description: '計画ロードマップ・定例運用タスク（欠陥自己発見率の分母外）',
   },
+]
+
+const DISCOVERER_ORIGIN_LABELS = [
+  'found-by:ai-judgment',
+  'found-by:ai-automation',
+  'found-by:human',
+  'found-by:external',
+  'origin:planned',
 ]
 
 function getGitHubToken() {
@@ -213,15 +231,21 @@ export function validateIssueGovernanceLabels(
     }
   }
 
+  if (labelSet.has('found-by:ai')) {
+    return {
+      valid: false,
+      reason:
+        '[LabelGuard] 旧ラベル found-by:ai は廃止されました。判断ベースは found-by:ai-judgment、自動監視/cronは found-by:ai-automation を指定してください。',
+    }
+  }
+
   if (hasAi && !labelSet.has('type:retrospective')) {
-    const origins = ['found-by:ai', 'found-by:human', 'origin:planned'].filter(
-      (l) => labelSet.has(l)
-    )
+    const origins = DISCOVERER_ORIGIN_LABELS.filter((l) => labelSet.has(l))
     if (origins.length !== 1) {
       return {
         valid: false,
         reason:
-          '[LabelGuard] owner:ai Issue作成時は自律度KPI計測のため found-by:ai / found-by:human / origin:planned のいずれか1つを排他指定してください。',
+          '[LabelGuard] owner:ai Issue作成時は自律度KPI計測のため found-by:ai-judgment / found-by:ai-automation / found-by:human / found-by:external / origin:planned のいずれか1つを排他指定してください。',
       }
     }
   }
@@ -942,9 +966,7 @@ export function classifyStatusIssues(
     (i) =>
       !hasLabel(i, 'owner:human') &&
       !hasLabel(i, 'type:retrospective') &&
-      !hasLabel(i, 'found-by:ai') &&
-      !hasLabel(i, 'found-by:human') &&
-      !hasLabel(i, 'origin:planned')
+      !DISCOVERER_ORIGIN_LABELS.some((label) => hasLabel(i, label))
   )
   const stagnantThresholdMs = 72 * 60 * 60 * 1000
   const stagnantHumanIssues = humanOpen.filter((i) => {
@@ -999,11 +1021,25 @@ export function computeAutonomyReport({
     inWindow(i.created_at)
   )
 
-  const foundByAiIssues = issuesCreatedInWindow.filter((i) =>
-    hasLabel(i, 'found-by:ai')
+  const foundByAiJudgmentIssues = issuesCreatedInWindow.filter((i) =>
+    hasLabel(i, 'found-by:ai-judgment')
+  )
+  const foundByAiAutomationIssues = issuesCreatedInWindow.filter(
+    (i) =>
+      hasLabel(i, 'found-by:ai-automation') &&
+      !hasLabel(i, 'found-by:ai-judgment')
+  )
+  const foundByAiLegacyIssues = issuesCreatedInWindow.filter(
+    (i) =>
+      hasLabel(i, 'found-by:ai') &&
+      !hasLabel(i, 'found-by:ai-judgment') &&
+      !hasLabel(i, 'found-by:ai-automation')
   )
   const foundByHumanIssues = issuesCreatedInWindow.filter((i) =>
     hasLabel(i, 'found-by:human')
+  )
+  const foundByExternalIssues = issuesCreatedInWindow.filter(
+    (i) => hasLabel(i, 'found-by:external') && !hasLabel(i, 'found-by:human')
   )
   const measurableIssues = issuesCreatedInWindow.filter(
     (i) =>
@@ -1012,14 +1048,33 @@ export function computeAutonomyReport({
       !hasLabel(i, 'type:retrospective')
   )
   const unclassifiedDefectOrImprovement = measurableIssues.filter(
-    (i) => !hasLabel(i, 'found-by:ai') && !hasLabel(i, 'found-by:human')
+    (i) =>
+      !hasLabel(i, 'found-by:ai-judgment') &&
+      !hasLabel(i, 'found-by:ai-automation') &&
+      !hasLabel(i, 'found-by:ai') &&
+      !hasLabel(i, 'found-by:human') &&
+      !hasLabel(i, 'found-by:external')
   )
 
-  const discoveryDenominator =
-    foundByAiIssues.length + foundByHumanIssues.length
-  const selfDiscoveryRate =
-    discoveryDenominator > 0
-      ? Number((foundByAiIssues.length / discoveryDenominator).toFixed(4))
+  const nonAiDiscoveries =
+    foundByHumanIssues.length + foundByExternalIssues.length
+  const foundByAiTotal =
+    foundByAiJudgmentIssues.length +
+    foundByAiAutomationIssues.length +
+    foundByAiLegacyIssues.length
+
+  const judgmentDenominator = foundByAiJudgmentIssues.length + nonAiDiscoveries
+  const selfDiscoveryRateJudgment =
+    judgmentDenominator > 0
+      ? Number(
+          (foundByAiJudgmentIssues.length / judgmentDenominator).toFixed(4)
+        )
+      : null
+
+  const includingAutomationDenominator = foundByAiTotal + nonAiDiscoveries
+  const selfDiscoveryRateIncludingAutomation =
+    includingAutomationDenominator > 0
+      ? Number((foundByAiTotal / includingAutomationDenominator).toFixed(4))
       : null
 
   const humanIssuesAll = trustedIssues.filter((i) =>
@@ -1099,14 +1154,21 @@ export function computeAutonomyReport({
     },
     issues: {
       total_trusted_created: issuesCreatedInWindow.length,
-      found_by_ai: foundByAiIssues.length,
+      found_by_ai_judgment: foundByAiJudgmentIssues.length,
+      found_by_ai_automation: foundByAiAutomationIssues.length,
+      found_by_ai_legacy: foundByAiLegacyIssues.length,
+      found_by_ai: foundByAiTotal,
       found_by_human: foundByHumanIssues.length,
+      found_by_external: foundByExternalIssues.length,
       unclassified_defect_or_improvement:
         unclassifiedDefectOrImprovement.length,
       unclassified_issue_numbers: unclassifiedDefectOrImprovement.map(
         (i) => i.number
       ),
-      self_discovery_rate: selfDiscoveryRate,
+      self_discovery_rate_judgment: selfDiscoveryRateJudgment,
+      self_discovery_rate_including_automation:
+        selfDiscoveryRateIncludingAutomation,
+      self_discovery_rate: selfDiscoveryRateJudgment,
       owner_human_opened: ownerHumanOpened,
       owner_human_closed: ownerHumanClosedIssues.length,
       stagnant_human_issue_numbers: stagnantHumanList.map((i) => i.number),
@@ -1334,10 +1396,13 @@ async function main() {
 
     case 'autonomy-report': {
       const days = flags.days ? Math.max(1, Number(flags.days)) : 7
-      const untilIso = new Date().toISOString()
-      const sinceIso = new Date(
-        Date.now() - days * 24 * 60 * 60 * 1000
-      ).toISOString()
+      const untilIso = flags.until
+        ? new Date(flags.until).toISOString()
+        : new Date().toISOString()
+      const untilMs = Date.parse(untilIso)
+      const sinceIso = flags.since
+        ? new Date(flags.since).toISOString()
+        : new Date(untilMs - days * 24 * 60 * 60 * 1000).toISOString()
 
       const [issues, pulls] = await Promise.all([
         fetchPagedGithub('/issues?state=all&sort=created&direction=desc', 3),

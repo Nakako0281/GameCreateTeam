@@ -98,7 +98,7 @@ jobs:
                   repo: context.repo.repo,
                   title: `${titlePrefix} (${new Date().toISOString().slice(0, 10)})`,
                   body,
-                  labels: ['owner:ai', 'type:tool', 'status:ready', 'priority:p0', 'found-by:ai'],
+                  labels: ['owner:ai', 'type:tool', 'status:ready', 'priority:p0', 'found-by:ai-automation'],
                 })
               }
             } else if (hasWarning) {
@@ -121,7 +121,7 @@ jobs:
                   repo: context.repo.repo,
                   title: `${titlePrefix} (${new Date().toISOString().slice(0, 10)})`,
                   body,
-                  labels: ['owner:ai', 'type:tool', 'status:ready', 'priority:p1', 'found-by:ai'],
+                  labels: ['owner:ai', 'type:tool', 'status:ready', 'priority:p1', 'found-by:ai-automation'],
                 })
               }
             }
