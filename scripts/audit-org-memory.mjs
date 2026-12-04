@@ -247,16 +247,16 @@ export function auditAutoIssueWorkflows(root = process.cwd()) {
         }
       }
       const callBlock = wfText.slice(braceStart, endIdx)
-      if (!/['"]found-by:ai['"]/.test(callBlock)) {
+      if (!/['"]found-by:ai-automation['"]/.test(callBlock)) {
         errors.push(
-          `[AutonomyKPI] ${rel} issues.create call #${callIndex} missing 'found-by:ai' label`
+          `[AutonomyKPI] ${rel} issues.create call #${callIndex} missing 'found-by:ai-automation' label`
         )
       }
     }
 
-    if (callIndex === 0 && !/['"]found-by:ai['"]/.test(wfText)) {
+    if (callIndex === 0 && !/['"]found-by:ai-automation['"]/.test(wfText)) {
       errors.push(
-        `[AutonomyKPI] ${rel} calls issues.create without 'found-by:ai' label`
+        `[AutonomyKPI] ${rel} calls issues.create without 'found-by:ai-automation' label`
       )
     }
   }

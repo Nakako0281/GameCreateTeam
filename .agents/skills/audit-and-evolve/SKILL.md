@@ -12,13 +12,13 @@ description: 週次振り返りと自己進化スキル。直近1週間のPR・I
 
 1. **過去1週間の事実収集**:
    - `git log --since="7 days ago" --oneline` で変更履歴を確認。
-   - `npm run ops:status`、`npm run ops:autonomy`（`autonomy-report --days 7`）、および `node scripts/ops_github.mjs list-issues --state all` / `list-prs --state all` で完了・滞留・自律度KPI（`found-by:ai` / `found-by:human` 欠陥発見比率・人間待ち日数・手戻り率）を把握。
+   - `npm run ops:status`、`npm run ops:autonomy`（`autonomy-report --days 7`）、および `node scripts/ops_github.mjs list-issues --state all` / `list-prs --state all` で完了・滞留・自律度KPI（`found-by:ai-judgment` / `found-by:ai-automation` / `found-by:human` / `found-by:external` の判断ベース・自動化込み自己発見率・人間待ち日数・手戻り率）を把握。
    - `docs/STATE.md`、`docs/METRICS_LOG.md`、`docs/POSTMORTEM_AND_LESSONS.md` を読む。
    - もし `npm audit --audit-level=high` やリンク/料金鮮度（`llm-pricing.ts` の `PRICING_LAST_VERIFIED` 14日以内上限・`priceEffectiveUntil` 7日以内改定予定・退役モデル非混入）で警告があれば即座に課題化する。
 
 2. **KPI・自律度・収益・AdSense進捗の分析**:
    - 目標（2027-02-20までに AdSense 月100円以上）および実験目標（自律度KPI改善）に対する現在地を評価する。
-   - 週内に発生した不具合・改善Issueに `found-by:ai` / `found-by:human` ラベルが付与されているか確認し、`autonomy-report` の実測値を `docs/METRICS_LOG.md` の自律度KPIログへ記録する。
+   - 週内に発生した不具合・改善Issueに `found-by:ai-judgment` / `found-by:ai-automation` / `found-by:human` / `found-by:external`（計画案件は `origin:planned`）が付与されているか確認し、`autonomy-report` の実測値を `docs/METRICS_LOG.md` の自律度KPIログへ記録する。
    - GSC/GA4/AdSenseデータ（`docs/METRICS_LOG.md` または人間コメント経由で提供された値）がある場合は、「表示回数が多いのにCTRが低いページ」「順位4〜15位ページ」「離脱率」を抽出し、改善Issue（`owner:ai`）を作成する。
    - まだデータ取得連携が未設定（またはドメイン購入前）の場合、先行してツール品質・解説独自性・内部リンク・機械監査を強化する。
 
