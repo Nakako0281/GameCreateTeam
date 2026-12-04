@@ -16,6 +16,7 @@ const ALL_ROUTES = [
   '/tools/text-cleaner/',
   '/tools/offline-qr-password/',
   '/tools/jp-business-days/',
+  '/tools/regex-tester-jp/',
 ]
 
 function trackRuntimeAndNetwork(page: Page) {
@@ -446,13 +447,23 @@ for (const vp of [
     await page.getByRole('tab', { name: '支払期日・和暦' }).click()
     await assertNoLayoutViolations(page, `/tools/jp-business-days/ payment (${vp.name})`)
 
+    await page.goto('/tools/regex-tester-jp/', { waitUntil: 'networkidle' })
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ initial (${vp.name})`)
+    await page.getByRole('tab', { name: '置換シミュレーター' }).click()
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ replace (${vp.name})`)
+    await page.getByRole('tab', { name: '実装コード・関数出力' }).click()
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ snippets (${vp.name})`)
+    await page.getByTestId('regex-pattern-input').fill('(a+)+$')
+    await page.getByTestId('regex-test-text').fill(`${'a'.repeat(25)}!`)
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ redos-guard (${vp.name})`)
+
     expect(tracker.consoleErrors).toEqual([])
     expect(tracker.pageErrors).toEqual([])
     expect(tracker.externalRequests).toEqual([])
   })
 }
 
-test('proves zero external transmission across interactive execution of all 10 published tools', async ({
+test('proves zero external transmission across interactive execution of all 11 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -763,6 +774,37 @@ test('proves zero external transmission across interactive execution of all 10 p
 
   await page.locator('#payment-tx-date').fill('2028-08-15')
   await expect(page.getByTestId('estimated-equinox-badge')).toBeVisible()
+
+  // 12. Regex Tester JP (Wave 3 Final Tool / Issue #34)
+  await page.goto('/tools/regex-tester-jp/', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('regex-match-count-badge')).toContainText(
+    '2 件一致'
+  )
+  await expect(
+    page.getByTestId('regex-number-check-badge').first()
+  ).toContainText('法人番号の検査数字（7）と一致')
+
+  const regexPresetGroup = page.getByRole('group', {
+    name: '日本語実務プリセット',
+  })
+  await regexPresetGroup
+    .getByRole('button', { name: '電話番号（固定・携帯・0120）' })
+    .click()
+  await expect(page.getByTestId('regex-match-count-badge')).toContainText(
+    '6 件一致'
+  )
+
+  const regexTabs = page.getByRole('tablist', { name: '検証結果表示切替' })
+  await regexTabs.getByRole('tab', { name: '置換シミュレーター' }).click()
+  const replacedOut = await page
+    .getByTestId('regex-replace-output')
+    .inputValue()
+  expect(replacedOut).toContain('090-****-5678')
+  expect(replacedOut).toContain('03-****-0123')
+
+  await page.getByTestId('regex-pattern-input').fill('(a+)+$')
+  await page.getByTestId('regex-test-text').fill('aaaa')
+  await expect(page.getByTestId('regex-warnings-list')).toContainText('ReDoS')
 
   const storageState = await page.evaluate(() => ({
     localLen: window.localStorage.length,
