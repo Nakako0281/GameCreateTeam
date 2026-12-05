@@ -675,6 +675,28 @@ export function runOrgMemoryAudit({
       '[TrustBoundary] External issue with owner:ai label leaked into aiOpen'
     )
   }
+  // 人間判断待ち（owner:ai + status:blocked-by-human）が人間の待ち行列から消える退行を防ぐ（L-24）
+  const probeQueue = classifyStatusIssues(
+    [
+      {
+        number: 99998,
+        author_association: 'OWNER',
+        user: { login: OWNER, type: 'User' },
+        labels: ['owner:ai', 'status:blocked-by-human'],
+        title: 'Decision waiting probe',
+      },
+    ],
+    [],
+    nowMs
+  )
+  if (
+    !Array.isArray(probeQueue.humanActionQueue) ||
+    probeQueue.humanActionQueue.length !== 1
+  ) {
+    errors.push(
+      '[HumanQueue] owner:ai issue labeled status:blocked-by-human must appear in humanActionQueue (L-24)'
+    )
+  }
 
   // 廃止キー残存チェック
   for (const rel of [
