@@ -16,6 +16,7 @@ const ALL_ROUTES = [
   '/tools/text-cleaner/',
   '/tools/offline-qr-password/',
   '/tools/jp-business-days/',
+  '/tools/regex-tester-jp/',
 ]
 
 function trackRuntimeAndNetwork(page: Page) {
@@ -43,6 +44,243 @@ function trackRuntimeAndNetwork(page: Page) {
   return { consoleErrors, pageErrors, externalRequests }
 }
 
+async function assertNoLayoutViolations(page: Page, contextLabel: string) {
+  const violations = await page.evaluate((ctx) => {
+    const vw = document.documentElement.clientWidth
+    const TOL = 1.5
+    const issues: string[] = []
+
+    const isElementVisible = (el: Element): boolean => {
+      let cur: Element | null = el
+      while (cur && cur !== document.documentElement) {
+        if (cur.classList?.contains('sr-only')) return false
+        if (cur.tagName === 'DETAILS' && !(cur as HTMLDetailsElement).open) {
+          const summary = cur.querySelector(':scope > summary')
+          if (!summary || !summary.contains(el)) return false
+        }
+        const cs = window.getComputedStyle(cur)
+        if (
+          cs.display === 'none' ||
+          cs.visibility === 'hidden' ||
+          Number(cs.opacity) === 0
+        ) {
+          return false
+        }
+        cur = cur.parentElement
+      }
+      const r = el.getBoundingClientRect()
+      return r.width > 1 && r.height > 1
+    }
+
+    const getHorizontalScrollAncestor = (el: Element): Element | null => {
+      let cur = el.parentElement
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        const ox = window.getComputedStyle(cur).overflowX
+        if (ox === 'auto' || ox === 'scroll') return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+
+    const hasPositionedAncestorBefore = (
+      el: Element,
+      stopAt: Element
+    ): boolean => {
+      let cur: Element | null = el
+      while (cur && cur !== stopAt) {
+        const pos = window.getComputedStyle(cur).position
+        if (pos === 'absolute' || pos === 'fixed') return true
+        cur = cur.parentElement
+      }
+      return false
+    }
+
+    const describeEl = (el: Element): string => {
+      const tag = el.tagName.toLowerCase()
+      const testId = el.getAttribute('data-testid')
+      const id = el.id ? `#${el.id}` : ''
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 28)
+      return `${tag}${id}${testId ? `[data-testid="${testId}"]` : ''}${txt ? `("${txt}")` : ''}`
+    }
+
+    // 1. Viewport bounds & parent card bounds on interactive/content elements
+    const targets = Array.from(
+      document.querySelectorAll(
+        'header a, header button, header summary, nav a, main a, main button, main input, main select, main textarea, main summary, main code, [data-testid]'
+      )
+    )
+    for (const el of targets) {
+      if (el instanceof SVGElement && el.tagName.toLowerCase() !== 'svg') continue
+      if (!isElementVisible(el)) continue
+      const scrollAnc = getHorizontalScrollAncestor(el)
+      if (scrollAnc) continue
+
+      const r = el.getBoundingClientRect()
+      if (r.left < -TOL || r.right > vw + TOL) {
+        issues.push(
+          `[${ctx}] VIEWPORT_OVERFLOW: ${describeEl(el)} rect=[${r.left.toFixed(1)}..${r.right.toFixed(1)}] vw=${vw}`
+        )
+      }
+
+      if (el.closest('main')) {
+        const card = el.parentElement?.closest(
+          '.rounded-xl, .rounded-2xl, section, article, details'
+        )
+        if (
+          card &&
+          isElementVisible(card) &&
+          !getHorizontalScrollAncestor(card) &&
+          window.getComputedStyle(card).overflowX !== 'auto' &&
+          window.getComputedStyle(card).overflowX !== 'scroll' &&
+          !hasPositionedAncestorBefore(el, card)
+        ) {
+          const cr = card.getBoundingClientRect()
+          if (r.left < cr.left - TOL || r.right > cr.right + TOL) {
+            issues.push(
+              `[${ctx}] CARD_OVERFLOW: ${describeEl(el)} rect=[${r.left.toFixed(1)}..${r.right.toFixed(1)}] card=[${cr.left.toFixed(1)}..${cr.right.toFixed(1)}]`
+            )
+          }
+        }
+      }
+    }
+
+    // 2. Internal text overflow on buttons / nowrap badges / links (catches shrunk grid buttons)
+    const textContainers = Array.from(
+      document.querySelectorAll('header a, main button, main [data-testid]')
+    )
+    for (const el of textContainers) {
+      if (!isElementVisible(el)) continue
+      if (getHorizontalScrollAncestor(el)) continue
+      const cs = window.getComputedStyle(el)
+      if (cs.overflowX === 'auto' || cs.overflowX === 'scroll' || cs.overflowX === 'hidden') {
+        continue
+      }
+      if (el.tagName !== 'BUTTON' && cs.whiteSpace !== 'nowrap') continue
+
+      const er = el.getBoundingClientRect()
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      let node: Node | null
+      while ((node = walker.nextNode())) {
+        if (!(node.nodeValue || '').trim()) continue
+        const parentEl = node.parentElement
+        if (!parentEl || !isElementVisible(parentEl)) continue
+        if (hasPositionedAncestorBefore(parentEl, el)) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const tr = range.getBoundingClientRect()
+        if (tr.width > 0.5 && (tr.left < er.left - TOL || tr.right > er.right + TOL)) {
+          issues.push(
+            `[${ctx}] TEXT_OVERFLOW: ${describeEl(el)} text=[${tr.left.toFixed(1)}..${tr.right.toFixed(1)}] box=[${er.left.toFixed(1)}..${er.right.toFixed(1)}]`
+          )
+          break
+        }
+      }
+    }
+
+    // 3. Native <select> option text clipping check
+    const selects = Array.from(
+      document.querySelectorAll('main select')
+    ) as HTMLSelectElement[]
+    if (selects.length > 0) {
+      const probe = document.createElement('span')
+      probe.style.position = 'fixed'
+      probe.style.left = '-9999px'
+      probe.style.top = '0'
+      probe.style.visibility = 'hidden'
+      probe.style.whiteSpace = 'nowrap'
+      document.body.appendChild(probe)
+      try {
+        for (const sel of selects) {
+          if (!isElementVisible(sel)) continue
+          const cs = window.getComputedStyle(sel)
+          probe.style.fontFamily = cs.fontFamily
+          probe.style.fontSize = cs.fontSize
+          probe.style.fontWeight = cs.fontWeight
+          probe.style.letterSpacing = cs.letterSpacing
+
+          const padL = parseFloat(cs.paddingLeft) || 0
+          const padR = parseFloat(cs.paddingRight) || 0
+          const availableWidth = sel.clientWidth - padL - padR - 20
+
+          for (const opt of Array.from(sel.options)) {
+            probe.textContent = opt.text
+            const textWidth = probe.getBoundingClientRect().width
+            if (textWidth > availableWidth + TOL) {
+              issues.push(
+                `[${ctx}] SELECT_OPTION_CLIP: ${describeEl(sel)} option="${opt.text}" textWidth=${textWidth.toFixed(1)} > available=${availableWidth.toFixed(1)}`
+              )
+              break
+            }
+          }
+        }
+      } finally {
+        probe.remove()
+      }
+    }
+
+    // 4. Effective visual bounds overlap between sibling items in Grid / Flex rows
+    const containers = Array.from(
+      document.querySelectorAll('header nav, main div, main section')
+    )
+    for (const container of containers) {
+      if (!isElementVisible(container)) continue
+      const ccs = window.getComputedStyle(container)
+      if (!ccs.display.includes('grid') && !ccs.display.includes('flex')) continue
+      if (ccs.overflowX === 'auto' || ccs.overflowX === 'scroll') continue
+
+      const children = Array.from(container.children).filter((ch) => {
+        if (!isElementVisible(ch)) return false
+        const pos = window.getComputedStyle(ch).position
+        return pos !== 'absolute' && pos !== 'fixed'
+      })
+      if (children.length < 2) continue
+
+      const bounds = children.map((ch) => {
+        const base = ch.getBoundingClientRect()
+        let left = base.left
+        let right = base.right
+        const top = base.top
+        const bottom = base.bottom
+
+        const chOx = window.getComputedStyle(ch).overflowX
+        if (chOx !== 'auto' && chOx !== 'scroll' && chOx !== 'hidden') {
+          for (const desc of Array.from(ch.querySelectorAll('*'))) {
+            if (desc instanceof SVGElement && desc.tagName.toLowerCase() !== 'svg') {
+              continue
+            }
+            if (!isElementVisible(desc)) continue
+            if (hasPositionedAncestorBefore(desc, ch)) continue
+            const anc = getHorizontalScrollAncestor(desc)
+            if (anc && ch.contains(anc)) continue
+            const dr = desc.getBoundingClientRect()
+            if (dr.left < left) left = dr.left
+            if (dr.right > right) right = dr.right
+          }
+        }
+        return { el: ch, left, right, top, bottom }
+      })
+
+      for (let i = 0; i < bounds.length; i++) {
+        for (let j = i + 1; j < bounds.length; j++) {
+          const a = bounds[i]
+          const b = bounds[j]
+          const vOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          const hOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          if (vOverlap > 4 && hOverlap > TOL) {
+            issues.push(
+              `[${ctx}] SIBLING_OVERLAP: ${describeEl(a.el)} [${a.left.toFixed(1)}..${a.right.toFixed(1)}] overlaps ${describeEl(b.el)} [${b.left.toFixed(1)}..${b.right.toFixed(1)}]`
+            )
+          }
+        }
+      }
+    }
+
+    return issues
+  }, contextLabel)
+
+  expect(violations, `Layout violations in ${contextLabel}`).toEqual([])
+}
+
 for (const vp of [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'mobile', width: 390, height: 844 },
@@ -65,6 +303,9 @@ for (const vp of [
         )
       })
       expect(overflow, `Horizontal overflow on ${route} (${vp.name})`).toBeLessThanOrEqual(1)
+
+      // Issue #93: 要素単位の画面外はみ出し・カード外はみ出し・テキスト溢れ・兄弟重なり検査
+      await assertNoLayoutViolations(page, `${route} (${vp.name})`)
 
       // Issue #43: ビルド時自動バージョン表示とメタ情報の検証
       const metaVersion = await page
@@ -129,6 +370,14 @@ for (const vp of [
         typographyResult.violations,
         `Heading word/phrase wrap violations on ${route} (${vp.name})`
       ).toEqual([])
+
+      // 閉じた <details> を展開した状態でも要素のはみ出しがないことを検査
+      await page.evaluate(() => {
+        document.querySelectorAll('main details').forEach((d) => {
+          ;(d as HTMLDetailsElement).open = true
+        })
+      })
+      await assertNoLayoutViolations(page, `${route} (${vp.name}, details-open)`)
     }
 
     // Issue #41: /contact/ の主要導線がユーザー用フィードバックテンプレート専用であることを検証
@@ -142,9 +391,79 @@ for (const vp of [
     expect(tracker.pageErrors).toEqual([])
     expect(tracker.externalRequests).toEqual([])
   })
+
+  test(`aligns #tools anchor cleanly below sticky header and keeps dynamic tool states overflow-free (${vp.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: vp.width, height: vp.height })
+    const tracker = trackRuntimeAndNetwork(page)
+
+    // Issue #98: トップページ内および下層ページからの「ツール一覧」遷移で sticky header と重ならないこと
+    for (const startRoute of ['/', '/about/']) {
+      await page.goto(startRoute, { waitUntil: 'networkidle' })
+      await page.locator('header a[href="/#tools"]').click()
+      await page.waitForURL('**/#tools')
+      const pos = await page.evaluate(() => {
+        const header = document.querySelector('header')!
+        const tools = document.querySelector('#tools')!
+        const firstCard = tools.querySelector('a')!
+        return {
+          scrollY: window.scrollY,
+          headerBottom: header.getBoundingClientRect().bottom,
+          toolsTop: tools.getBoundingClientRect().top,
+          firstCardBottom: firstCard.getBoundingClientRect().bottom,
+          vh: window.innerHeight,
+        }
+      })
+      expect(pos.scrollY).toBeGreaterThan(0)
+      const clearance = pos.toolsTop - pos.headerBottom
+      expect(
+        clearance,
+        `#tools clearance from sticky header from ${startRoute} (${vp.name})`
+      ).toBeGreaterThanOrEqual(8)
+      expect(
+        clearance,
+        `#tools excessive gap from sticky header from ${startRoute} (${vp.name})`
+      ).toBeLessThanOrEqual(48)
+      expect(pos.firstCardBottom).toBeLessThanOrEqual(pos.vh)
+    }
+
+    // Issue #93: サンプル実行後の動的UI状態でも要素はみ出し・重なりがゼロであること
+    await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'サンプル文を試す' }).click()
+    await assertNoLayoutViolations(page, `/tools/text-cleaner/ sample (${vp.name})`)
+
+    await page.goto('/tools/ai-pii-masker/', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'サンプル文を試す' }).click()
+    await page
+      .getByTestId('custom-terms-input')
+      .fill('VERY_LONG_CUSTOM_CONFIDENTIAL_PROJECT_CODE_NAME_2026_ALPHA_OMEGA')
+    await page.getByTestId('add-custom-term-btn').click()
+    await assertNoLayoutViolations(page, `/tools/ai-pii-masker/ sample (${vp.name})`)
+
+    await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: '連休サンプルを試す' }).click()
+    await assertNoLayoutViolations(page, `/tools/jp-business-days/ offset (${vp.name})`)
+    await page.getByRole('tab', { name: '支払期日・和暦' }).click()
+    await assertNoLayoutViolations(page, `/tools/jp-business-days/ payment (${vp.name})`)
+
+    await page.goto('/tools/regex-tester-jp/', { waitUntil: 'networkidle' })
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ initial (${vp.name})`)
+    await page.getByRole('tab', { name: '置換シミュレーター' }).click()
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ replace (${vp.name})`)
+    await page.getByRole('tab', { name: '実装コード・関数出力' }).click()
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ snippets (${vp.name})`)
+    await page.getByTestId('regex-pattern-input').fill('(a+)+$')
+    await page.getByTestId('regex-test-text').fill(`${'a'.repeat(25)}!`)
+    await assertNoLayoutViolations(page, `/tools/regex-tester-jp/ redos-guard (${vp.name})`)
+
+    expect(tracker.consoleErrors).toEqual([])
+    expect(tracker.pageErrors).toEqual([])
+    expect(tracker.externalRequests).toEqual([])
+  })
 }
 
-test('proves zero external transmission across interactive execution of all 10 published tools', async ({
+test('proves zero external transmission across interactive execution of all 11 published tools', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -180,6 +499,20 @@ test('proves zero external transmission across interactive execution of all 10 p
   expect(restoredVal).toContain('sk-proj-example1234567890abcdef')
   expect(restoredVal).not.toMatch(/\[[A-Z0-9]+_\d+\]/)
   await expect(page.getByTestId('pii-unresolved-warning')).toHaveCount(0)
+
+  // Issue #97: カスタムマスク語の Chip 追加・1文字バリデーション・個別削除（localStorage未保存既定）
+  const customInput = page.getByTestId('custom-terms-input')
+  await customInput.fill('森')
+  await page.getByTestId('add-custom-term-btn').click()
+  await expect(page.getByTestId('custom-term-error')).toContainText('2文字以上')
+  await customInput.fill('新サーバー')
+  await customInput.press('Enter')
+  await expect(page.getByTestId('custom-term-chip')).toHaveCount(1)
+  await expect(page.getByTestId('custom-term-chip').first()).toContainText('新サーバー')
+  expect(await page.locator('#pii-masked-textarea').inputValue()).toContain('[CUSTOM_1]')
+  await page.getByRole('button', { name: '「新サーバー」を削除' }).click()
+  await expect(page.getByTestId('custom-term-chip')).toHaveCount(0)
+  expect(await page.locator('#pii-masked-textarea').inputValue()).toContain('新サーバー')
 
   // 2. CSV Encoding Fixer
   await page.goto('/tools/csv-encoding-fixer/', { waitUntil: 'networkidle' })
@@ -442,6 +775,37 @@ test('proves zero external transmission across interactive execution of all 10 p
   await page.locator('#payment-tx-date').fill('2028-08-15')
   await expect(page.getByTestId('estimated-equinox-badge')).toBeVisible()
 
+  // 12. Regex Tester JP (Wave 3 Final Tool / Issue #34)
+  await page.goto('/tools/regex-tester-jp/', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('regex-match-count-badge')).toContainText(
+    '2 件一致'
+  )
+  await expect(
+    page.getByTestId('regex-number-check-badge').first()
+  ).toContainText('法人番号の検査数字（7）と一致')
+
+  const regexPresetGroup = page.getByRole('group', {
+    name: '日本語実務プリセット',
+  })
+  await regexPresetGroup
+    .getByRole('button', { name: '電話番号（固定・携帯・0120）' })
+    .click()
+  await expect(page.getByTestId('regex-match-count-badge')).toContainText(
+    '6 件一致'
+  )
+
+  const regexTabs = page.getByRole('tablist', { name: '検証結果表示切替' })
+  await regexTabs.getByRole('tab', { name: '置換シミュレーター' }).click()
+  const replacedOut = await page
+    .getByTestId('regex-replace-output')
+    .inputValue()
+  expect(replacedOut).toContain('090-****-5678')
+  expect(replacedOut).toContain('03-****-0123')
+
+  await page.getByTestId('regex-pattern-input').fill('(a+)+$')
+  await page.getByTestId('regex-test-text').fill('aaaa')
+  await expect(page.getByTestId('regex-warnings-list')).toContainText('ReDoS')
+
   const storageState = await page.evaluate(() => ({
     localLen: window.localStorage.length,
     sessionLen: window.sessionStorage.length,
@@ -459,4 +823,29 @@ test('proves zero external transmission across interactive execution of all 10 p
   expect(tracker.consoleErrors).toEqual([])
   expect(tracker.pageErrors).toEqual([])
   expect(tracker.externalRequests).toEqual([])
+})
+
+test('migrates legacy comma-separated custom terms in localStorage into chips and cleans up on opt-out', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'localbox.ai-pii-masker.custom-terms.v1',
+      'プロジェクトX, 取引先A社\n極秘コード99'
+    )
+  })
+  await page.goto('/tools/ai-pii-masker/', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('custom-term-chip')).toHaveCount(3)
+  await expect(page.getByTestId('remember-custom-terms-checkbox')).toBeChecked()
+
+  await page.locator('#pii-source-textarea').fill('取引先A社のプロジェクトXについて連絡します。')
+  const masked = await page.locator('#pii-masked-textarea').inputValue()
+  expect(masked).toContain('[CUSTOM_1]の[CUSTOM_2]')
+  expect(masked).not.toContain('取引先A社')
+  expect(masked).not.toContain('プロジェクトX')
+
+  // チェック解除で新旧両キーが削除されること
+  await page.getByTestId('remember-custom-terms-checkbox').uncheck()
+  const localLen = await page.evaluate(() => window.localStorage.length)
+  expect(localLen).toBe(0)
 })

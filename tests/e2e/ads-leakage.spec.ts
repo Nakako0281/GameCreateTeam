@@ -46,6 +46,10 @@ const CANARY_SECRETS = [
   'CANARY_QR_TOKEN_9944',
   'CanaryDiagPass_9944_UltraSecret!',
   'CanarySecret_Holiday_7766',
+  'CANARY_REGEX_SECRET_8877',
+  'canary-regex-8877@secret-corp.example',
+  'CANARY_REGEX_PATTERN_8877',
+  'CANARY_REGEX_REPLACE_8877',
 ]
 
 interface RecordedRequest {
@@ -174,7 +178,7 @@ async function setupAdSandbox(page: Page) {
   }
 }
 
-test('proves zero input data leakage across all 10 tools even when AdSense and GA4 scripts are enabled', async ({
+test('proves zero input data leakage across all 11 tools even when AdSense and GA4 scripts are enabled', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -411,6 +415,45 @@ test('proves zero input data leakage across all 10 tools even when AdSense and G
     hash: '',
   })
   await sandbox.snapshotDataLayer('/tools/jp-business-days/')
+
+  // 12. Regex Tester JP（パターン・検証テキスト・置換文字列の3入力すべてで非漏洩＆ストレージ非汚染検証）
+  await page.goto('/tools/regex-tester-jp/', { waitUntil: 'networkidle' })
+  await page
+    .getByTestId('regex-pattern-input')
+    .fill('(CANARY_REGEX_PATTERN_8877|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})')
+  await page
+    .getByTestId('regex-test-text')
+    .fill(
+      '機密検証: CANARY_REGEX_SECRET_8877 / CANARY_REGEX_PATTERN_8877 / 連絡先 canary-regex-8877@secret-corp.example'
+    )
+  await expect(page.getByTestId('regex-match-count-badge')).toContainText(
+    '2 件一致'
+  )
+
+  const regexTabs = page.getByRole('tablist', { name: '検証結果表示切替' })
+  await regexTabs.getByRole('tab', { name: '置換シミュレーター' }).click()
+  await page
+    .getByTestId('regex-replacement-input')
+    .fill('[MASKED:CANARY_REGEX_REPLACE_8877]')
+  await expect(page.getByTestId('regex-replace-output')).toHaveValue(
+    /\[MASKED:CANARY_REGEX_REPLACE_8877\]/
+  )
+  await regexTabs.getByRole('tab', { name: '実装コード・関数出力' }).click()
+  await expect(page.getByTestId('regex-snippets-panel')).toBeVisible()
+
+  const regexStorageLeakCheck = await page.evaluate(() => ({
+    localLen: window.localStorage.length,
+    sessionLen: window.sessionStorage.length,
+    search: window.location.search,
+    hash: window.location.hash,
+  }))
+  expect(regexStorageLeakCheck).toEqual({
+    localLen: 0,
+    sessionLen: 0,
+    search: '',
+    hash: '',
+  })
+  await sandbox.snapshotDataLayer('/tools/regex-tester-jp/')
 
   // 検証1: AdSense と GA4 の外部リクエスト試行が実際に発生・捕捉されていること
   expect(

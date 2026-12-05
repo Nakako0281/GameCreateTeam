@@ -18,6 +18,14 @@
 
 ---
 
+## 1.5 あなたのやることの確認方法（やることリスト・通知）
+
+- **Issues 一覧の先頭にピン留めされた「[Human] あなたのやることリスト（自動更新）」だけを見れば十分です。** 判断の返信・作業・PRマージ・本番公開の決裁が、やる順に並びます。
+- 新しいやることが増えると、`github-actions[bot]` がそのIssueであなたを @メンションするため、GitHub の通知（ベルのアイコン・メール・GitHub モバイルアプリ）に届きます。
+  - AI はあなたのアカウントで操作しているため、AI 自身の起票やコメントでは通知が届きません。そのため通知役を bot に分けています。
+- 毎週土曜 09:00 に「[Human] 週次データ共有」Issue が自動で立ちます。Search Console の数字を書式どおりにコメントして Close するだけです（約3分）。
+- 通知が届かない場合は、リポジトリ右上の **Watch** を「Participating and @mentions」以上にし、GitHub の通知設定でメールまたはモバイル通知を有効にしてください。
+
 ## 2. どこで・どう指示できるか（3つの入口）
 
 ### 入口①：GitHub Issue（普段の要望・不具合・完了報告のメイン窓口）
@@ -85,6 +93,7 @@ npm run build && npm run preview
 npm run check:all
 
 # GitHub上のオープンIssue・人間完了Issue・オープンPRを一括確認
+# 先頭の human_action_queue が「あなたの作業＋あなたの判断待ち」の一覧（summary.human_action_queue_total が件数）
 npm run ops:status
 
 # 指定PRのリモートGitHub Actions CI完了を待機・検証（全緑ならDraft→Readyへ昇格）

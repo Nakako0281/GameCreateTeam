@@ -1,9 +1,13 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   RULE_LINE_BUDGET,
   auditAlwaysOnRuleBudget,
+  auditAutoIssueWorkflows,
   auditBrandAndRoleTerminology,
+  auditPiiHoldoutAndPublicClaims,
   auditPostmortemClassification,
   auditPublishedToolSync,
   runOrgMemoryAudit,
@@ -147,5 +151,65 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     expect(badErrors).toHaveLength(2)
     expect(badErrors[0]).toContain('missing Resolution Tier tag')
     expect(badErrors[1]).toContain('missing concrete repository artifact path')
+  })
+
+  it('enforces author_association verification and found-by:ai-automation label on all workflows calling issues.create (Issue #75, #96)', () => {
+    expect(auditAutoIssueWorkflows(REPO_ROOT)).toEqual([])
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-audit-'))
+    const wfDir = path.join(tmpRoot, '.github', 'workflows')
+    fs.mkdirSync(wfDir, { recursive: true })
+
+    try {
+      fs.writeFileSync(
+        path.join(wfDir, 'bad-audit.yml'),
+        `name: Bad\njobs:\n  run:\n    steps:\n      - run: |\n          await github.rest.issues.create({\n            title: 'fail',\n            labels: ['owner:ai', 'status:ready'],\n          })\n`
+      )
+      const errs1 = auditAutoIssueWorkflows(tmpRoot)
+      expect(
+        errs1.some((e) => e.includes('without verifying author_association'))
+      ).toBe(true)
+      expect(
+        errs1.some((e) => e.includes("missing 'found-by:ai-automation' label"))
+      ).toBe(true)
+
+      fs.writeFileSync(
+        path.join(wfDir, 'bad-audit.yml'),
+        `name: Partial\njobs:\n  run:\n    steps:\n      - run: |\n          const a = i.author_association\n          await github.rest.issues.create({\n            title: 'ok',\n            labels: ['owner:ai', 'found-by:ai-automation'],\n          })\n          await github.rest.issues.create({\n            title: 'second-legacy',\n            labels: ['owner:ai', 'found-by:ai'],\n          })\n`
+      )
+      const errs2 = auditAutoIssueWorkflows(tmpRoot)
+      expect(errs2).toHaveLength(1)
+      expect(errs2[0]).toContain("call #2 missing 'found-by:ai-automation' label")
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces blind PII holdout presence and blocks internal 98.9% benchmark claims in public pages/articles (Issue #95 / L-22)', () => {
+    expect(auditPiiHoldoutAndPublicClaims(REPO_ROOT)).toEqual([])
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pii-claim-audit-'))
+    const promoDir = path.join(tmpRoot, 'docs', 'promotions')
+    fs.mkdirSync(promoDir, { recursive: true })
+    try {
+      fs.writeFileSync(
+        path.join(promoDir, 'article.md'),
+        '115件コーパス実測（全体 Recall 98.9% / Precision 100%）'
+      )
+      const errs = auditPiiHoldoutAndPublicClaims(tmpRoot)
+      expect(
+        errs.some((e) => e.includes('Missing independent blind holdout corpus'))
+      ).toBe(true)
+      expect(
+        errs.some((e) => e.includes('Missing independent blind holdout test'))
+      ).toBe(true)
+      expect(
+        errs.some((e) =>
+          e.includes('cites internal PII benchmark score as a public quality claim')
+        )
+      ).toBe(true)
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
   })
 })

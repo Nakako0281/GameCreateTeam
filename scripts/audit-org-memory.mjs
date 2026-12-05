@@ -207,6 +207,63 @@ export function auditBrandAndRoleTerminology(root = process.cwd()) {
   return errors
 }
 
+export function auditAutoIssueWorkflows(root = process.cwd()) {
+  const errors = []
+  const wfDir = path.join(root, '.github', 'workflows')
+  if (!fs.existsSync(wfDir)) return errors
+
+  const wfFiles = fs
+    .readdirSync(wfDir)
+    .filter((f) => /\.(?:yml|yaml)$/i.test(f))
+    .sort()
+
+  for (const fileName of wfFiles) {
+    const rel = `.github/workflows/${fileName}`
+    const wfText = fs.readFileSync(path.join(wfDir, fileName), 'utf-8')
+    if (!wfText.includes('issues.create')) continue
+
+    if (!wfText.includes('author_association')) {
+      errors.push(
+        `[TrustBoundary] ${rel} calls issues.create without verifying author_association`
+      )
+    }
+
+    const createCallRe = /issues\.create\s*\(\s*\{/g
+    let match
+    let callIndex = 0
+    while ((match = createCallRe.exec(wfText)) !== null) {
+      callIndex += 1
+      const braceStart = wfText.indexOf('{', match.index)
+      let depth = 0
+      let endIdx = wfText.length
+      for (let i = braceStart; i < wfText.length; i++) {
+        if (wfText[i] === '{') depth += 1
+        else if (wfText[i] === '}') {
+          depth -= 1
+          if (depth === 0) {
+            endIdx = i + 1
+            break
+          }
+        }
+      }
+      const callBlock = wfText.slice(braceStart, endIdx)
+      if (!/['"]found-by:ai-automation['"]/.test(callBlock)) {
+        errors.push(
+          `[AutonomyKPI] ${rel} issues.create call #${callIndex} missing 'found-by:ai-automation' label`
+        )
+      }
+    }
+
+    if (callIndex === 0 && !/['"]found-by:ai-automation['"]/.test(wfText)) {
+      errors.push(
+        `[AutonomyKPI] ${rel} calls issues.create without 'found-by:ai-automation' label`
+      )
+    }
+  }
+
+  return errors
+}
+
 const POSTMORTEM_ROW_RE = /^\|\s*\*\*(L-\d+)\*\*\s*\|/
 const POSTMORTEM_TIER_RE =
   /\[Tier\s+(?:A:\s*Code\/Test|B:\s*Harness\/CLI|C:\s*Principle)\]/
@@ -240,6 +297,88 @@ export function auditPostmortemClassification(
 
   if (rowCount === 0) {
     errors.push(`[Postmortem] ${sourceLabel} contains no L-XX lesson rows`)
+  }
+
+  return errors
+}
+
+const INTERNAL_PII_BENCHMARK_CLAIM_RE =
+  /(?:115件コーパス実測|115件の(?:実務)?コーパス[^\n]*98\.9%|Recall\s*98\.9%|98\.9%\s*\/\s*Precision\s*100|Recall\s*99\.2%)/i
+
+function collectFilesRecursive(dir, extFilter) {
+  const results = []
+  if (!fs.existsSync(dir)) return results
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...collectFilesRecursive(full, extFilter))
+    } else if (entry.isFile() && extFilter(entry.name)) {
+      results.push(full)
+    }
+  }
+  return results
+}
+
+export function auditPiiHoldoutAndPublicClaims(root = process.cwd()) {
+  const errors = []
+
+  const holdoutCorpusPath = path.join(
+    root,
+    'src',
+    'lib',
+    'tools',
+    '__tests__',
+    'fixtures',
+    'pii-holdout-corpus.json'
+  )
+  const holdoutTestPath = path.join(
+    root,
+    'src',
+    'lib',
+    'tools',
+    '__tests__',
+    'pii-holdout.test.ts'
+  )
+  if (!fs.existsSync(holdoutCorpusPath)) {
+    errors.push(
+      '[PiiHoldout] Missing independent blind holdout corpus: src/lib/tools/__tests__/fixtures/pii-holdout-corpus.json'
+    )
+  }
+  if (!fs.existsSync(holdoutTestPath)) {
+    errors.push(
+      '[PiiHoldout] Missing independent blind holdout test: src/lib/tools/__tests__/pii-holdout.test.ts'
+    )
+  }
+
+  const scanTargets = [
+    ...collectFilesRecursive(path.join(root, 'src', 'pages'), (n) =>
+      n.endsWith('.astro')
+    ),
+    ...collectFilesRecursive(
+      path.join(root, 'src', 'components'),
+      (n) => n.endsWith('.ts') || n.endsWith('.tsx')
+    ),
+    ...collectFilesRecursive(path.join(root, 'src', 'data'), (n) =>
+      n.endsWith('.ts')
+    ),
+    ...collectFilesRecursive(path.join(root, 'docs', 'promotions'), (n) =>
+      n.endsWith('.md')
+    ),
+  ]
+  const readmePath = path.join(root, 'README.md')
+  if (fs.existsSync(readmePath)) {
+    scanTargets.push(readmePath)
+  }
+
+  for (const fullPath of scanTargets) {
+    const rel = path.relative(root, fullPath)
+    const content = fs.readFileSync(fullPath, 'utf-8')
+    const hit = content.match(INTERNAL_PII_BENCHMARK_CLAIM_RE)
+    if (hit) {
+      errors.push(
+        `[PiiHoldout] ${rel} cites internal PII benchmark score as a public quality claim ("${hit[0]}"). Remove internal benchmark claims and cite only independent blind holdout results (Issue #95 / L-22).`
+      )
+    }
   }
 
   return errors
@@ -536,6 +675,28 @@ export function runOrgMemoryAudit({
       '[TrustBoundary] External issue with owner:ai label leaked into aiOpen'
     )
   }
+  // 人間判断待ち（owner:ai + status:blocked-by-human）が人間の待ち行列から消える退行を防ぐ（L-24）
+  const probeQueue = classifyStatusIssues(
+    [
+      {
+        number: 99998,
+        author_association: 'OWNER',
+        user: { login: OWNER, type: 'User' },
+        labels: ['owner:ai', 'status:blocked-by-human'],
+        title: 'Decision waiting probe',
+      },
+    ],
+    [],
+    nowMs
+  )
+  if (
+    !Array.isArray(probeQueue.humanActionQueue) ||
+    probeQueue.humanActionQueue.length !== 1
+  ) {
+    errors.push(
+      '[HumanQueue] owner:ai issue labeled status:blocked-by-human must appear in humanActionQueue (L-24)'
+    )
+  }
 
   // 廃止キー残存チェック
   for (const rel of [
@@ -567,12 +728,8 @@ export function runOrgMemoryAudit({
         '[Freshness] .github/workflows/daily-freshness-check.yml must pass --time-sensitive'
       )
     }
-    if (!wfText.includes('author_association')) {
-      errors.push(
-        '[TrustBoundary] .github/workflows/daily-freshness-check.yml must verify author_association to prevent alert suppression'
-      )
-    }
   }
+  errors.push(...auditAutoIssueWorkflows(root))
 
   // 公開境界リーク防止ガード（L-11: README・公開画面への内部マネタイズ/組織用語混入禁止 ＆ L-14: --docs-only 対応クレーム検査）
   const readmePath = path.join(root, 'README.md')
@@ -593,9 +750,10 @@ export function runOrgMemoryAudit({
     }
   }
 
-  // 公開ツール5ファイル横断同期・旧ブランド/廃止呼称ドリフト・POSTMORTEM分類監査（L-17, L-18, Issue #56）
+  // 公開ツール5ファイル横断同期・旧ブランド/廃止呼称ドリフト・POSTMORTEM分類・PIIホールドアウト監査（L-17, L-18, L-22, Issue #56, #95）
   errors.push(...auditPublishedToolSync(root))
   errors.push(...auditBrandAndRoleTerminology(root))
+  errors.push(...auditPiiHoldoutAndPublicClaims(root))
   const postmortemPath = path.join(root, 'docs', 'POSTMORTEM_AND_LESSONS.md')
   if (fs.existsSync(postmortemPath)) {
     errors.push(

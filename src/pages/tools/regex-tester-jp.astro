@@ -1,0 +1,120 @@
+---
+import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
+import RegexTesterJp from '../../components/tools/RegexTesterJp'
+import { getToolBySlug } from '../../data/tools'
+
+const tool = getToolBySlug('regex-tester-jp')
+const seoTitle =
+  '日本語実務向け 正規表現チェッカー＆置換テスター｜インボイス・法人番号対応 | TemotoBox'
+const seoDescription =
+  'インボイス登録番号（T+13桁）・法人番号（MOD 9検査用数字の自動検算付）・電話番号・郵便番号・全角カタカナ・和暦日付のプリセットを備えた正規表現ビジュアルテスター。色分け一致確認・グループ抽出・置換プレビュー・ReDoS診断まで入力データ送信ゼロでブラウザ完結します。'
+
+const faqs: FaqItem[] = [
+  {
+    question:
+      'インボイス登録番号（T+13桁）や法人番号（13桁）は正規表現だけで有効性まで判定できますか？',
+    answer:
+      '正規表現単体で確認できるのは「T＋13桁の数字」や「先頭1〜9の13桁数字」という文字列の形式一致までです。本ツールでは実務補助として、一致した13桁数字に対して国税庁の定める法人番号の検査用数字（MOD 9算式）も自動検算して表示しますが、個人事業者のインボイス登録番号は法人番号とは別採番であり、番号の実在性や現在の有効性（失効・取消の有無）を確認するには国税庁「適格請求書発行事業者公表サイト」での照合が必要です。',
+  },
+  {
+    question:
+      'カタカナ判定で [ァ-ン] を使うと「ヴァイオリン」や「サーバー」が弾かれるのはなぜですか？',
+    answer:
+      'Unicodeのコードポイント配列では、「ン（U+30F3）」の後ろに「ヴ（U+30F4）」「ヵ（U+30F5）」「ヶ（U+30F6）」が配置されており、さらに長音符「ー（U+30FC）」や中黒「・（U+30FB）」も [ァ-ン] の範囲外にあるためです。実務のフリガナ入力チェックでは [ァ-ヶー・　 ] のように長音符や姓名区切り空白まで明示的に含める設計が安全です。',
+  },
+  {
+    question:
+      '漢字の抽出で [一-龠] ではなく \\p{Script=Han}（uフラグ）が推奨される理由は何ですか？',
+    answer:
+      '[一-龠]（U+4E00〜U+9FA0）はCJK統合漢字の基本領域しかカバーしておらず、「佐々木」の踊り字「々（U+3005）」、漢数字の「〇（U+3007）」、箇条書きの「ヶ（U+30F6）」、さらに「𠮷（U+20BB7）」のようなサロゲートペア漢字（CJK統合漢字拡張B以降）がすべて一致から漏れてしまいます。uフラグを有効にした [\\p{Script=Han}々〇ヶ]+ を使えば、拡張漢字と日本語の実務記号を漏れなく扱えます。',
+  },
+  {
+    question:
+      'テスト欄に貼り付けた顧客データのサンプルや社内ログは外部へ送信されませんか？',
+    answer:
+      'はい、入力した正規表現パターン・検証テキスト・置換文字列はいずれもお使いのブラウザ内の JavaScript エンジン（RegExp）上でのみ評価され、入力データを外部サーバーへ送信することはありません。機密性の高いログや名簿フォーマットの検証も手元のタブ内で安全に行えます。',
+  },
+]
+---
+
+<ToolLayout
+  tool={tool}
+  seoTitle={seoTitle}
+  seoDescription={seoDescription}
+  featureList={[
+    'インボイス番号・法人番号（MOD 9検査用数字検算付）・電話番号・郵便番号・和暦・カタカナ等の日本実務プリセット10種',
+    'リアルタイム色分け一致ハイライト・名前付きキャプチャグループ一覧・一致文字列の1クリック抽出コピー',
+    '$1 / $<グループ名> / 改行・タブ展開に対応したリアルタイム置換シミュレーター（部分伏せ字化・表記統一）',
+    '破滅的バックトラッキング（ReDoS）および日本語文字範囲（[一-龠]・[ァ-ン]）の静的リスク診断とコード出力',
+  ]}
+  faqs={faqs}
+>
+  <RegexTesterJp slot="tool" client:load />
+
+  <div slot="guide" class="space-y-4 text-sm leading-relaxed text-slate-700">
+    <section>
+      <h2 class="text-lg font-bold text-slate-900">
+        請求書・顧客CSV・社内ログのパターン検証を「入力データ送信ゼロ」で完結する実務テスター
+      </h2>
+      <p class="mt-2.5">
+        入力フォームのバリデーション設計やCSVデータのクレンジング、サーバーログからの特定行抽出で正規表現を組み立てる際、現場にある実データ（取引先のインボイス登録番号や法人番号、顧客の電話番号・郵便番号、社内システムのエラーログ）に近い文字列でテストしたい場面は少なくありません。しかし、機密情報を含むテキストを外部のAIチャットやサーバー処理型の検証サイトへ貼り付けることは情報管理上のリスクを伴います。
+      </p>
+      <p class="mt-2.5">
+        本ツールはブラウザ標準の <code>RegExp</code> エンジンと純粋なクライアントサイド処理のみで動作し、入力テキストやパターンを外部サーバーへ送信せず手元で即座に検証できます。非送信動作はご自身のブラウザでも確認でき、開発者ツール（DevTools）の「Network」タブを開いた状態でパターンやテキストを編集・置換しても、入力内容を含む通信が発生しないことを直接検証可能です。また、検証前に不可視文字やPDF由来の康煕部首を除去したい場合は
+        <a href="/tools/text-cleaner/" class="font-semibold text-sky-700 underline">不可視・機種依存文字クレンザー</a>
+        、AIへ質問する前に社名や個人名を仮名トークンへ置き換えたい場合は
+        <a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">AI入力前 PIIマスカー</a>
+        と組み合わせて利用できます。
+      </p>
+    </section>
+
+    <details class="group rounded-xl border border-slate-200 bg-slate-50/50">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-base font-bold text-slate-900">
+        <span>日本語の業務データで陥りやすい正規表現の落とし穴とプリセット設計</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="space-y-3 border-t border-slate-200 px-4 py-4">
+        <p>
+          英語圏向けのサンプルコードをそのまま日本語の業務システムへ流用すると、文字コード配列や番号制度の違いによる誤判定が頻発します。本ツールの実務プリセットと静的ヒント診断は、以下の代表的な事故を未然に防ぐよう設計されています。
+        </p>
+        <ul class="list-disc space-y-2 pl-5">
+          <li>
+            <strong>法人番号の先頭桁ルールと検査用数字（MOD 9）検算:</strong> 国税庁が指定する13桁の法人番号は、右端からの重み付け総和を9で割った余りを9から引いた値（1〜9）が先頭1桁の検査用数字となるため、先頭が <code>0</code> で始まる法人番号は制度上存在しません。本ツールは一致した13桁番号および <code>T</code>＋13桁のインボイス番号に対し、参考情報として法人番号算式による一致・不一致を自動表示します。
+          </li>
+          <li>
+            <strong>フリガナ・漢字・サロゲートペアの境界:</strong> カタカナの <code>[ァ-ン]</code> 指定による「ヴ」「ー（長音符）」の脱落や、漢字の <code>[一-龠]</code> 指定による「々」「〇」「𠮷」の脱落を自動で検知し、<code>u</code> フラグと <code>\p&#123;Script=Han&#125;</code> を使った堅牢な記法を案内します。
+          </li>
+          <li>
+            <strong>名前付きキャプチャとマスキング置換の即時確認:</strong> <code>(?&lt;prefix&gt;...)</code> のような名前付きキャプチャグループを内訳一覧で確認できるほか、置換シミュレータータブで <code>$&lt;prefix&gt;-****-$&lt;last&gt;</code> のような部分伏せ字化や郵便番号の書式統一をリアルタイムにプレビューできます。設定ファイル丸ごとの秘匿化には
+            <a href="/tools/config-sanitizer/" class="font-semibold text-sky-700 underline">.env・JSON・YAML秘匿化</a>
+            も活用できます。
+          </li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="group rounded-xl border border-slate-200 bg-slate-50/50">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-base font-bold text-slate-900">
+        <span>ReDoS（破滅的バックトラッキング）対策・他言語移行時の注意点と免責事項</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="space-y-3 border-t border-slate-200 px-4 py-4">
+        <ul class="list-disc space-y-2 pl-5">
+          <li>
+            <strong>ReDoS（正規表現サービス拒否）の静的検出と安全ガード:</strong> <code>(a+)+</code> や <code>([^,]+)*</code> のように可変量指定子を含むグループをさらに無制限反復するパターンや、<code>(a|aa)+</code> のような重複選択枝の反復は、不一致文字列に対して計算量が指数爆発し応答停止の原因になります。本ツールでは代表的な高リスク構文を静的ヒューリスティックで検出し、20文字超の入力時に安全ガードで評価を自動停止します（※あらゆる複雑な遅延パターンを理論上100%網羅するものではありません）。
+          </li>
+          <li>
+            <strong>正規表現エンジン間の仕様差について:</strong> 本ツールの評価エンジンは JavaScript（ECMAScript）準拠です。名前付きキャプチャグループは JS の <code>(?&lt;name&gt;...)</code> に対して Python / RE2 では <code>(?P&lt;name&gt;...)</code> 記法となり、先読み・後読みアサーション（<code>(?&lt;!...)</code> 等）は Google スプレッドシート（RE2）では非対応（<code>#VALUE!</code> エラー）です。また、スプレッドシートの <code>REGEXEXTRACT</code> はパターン内にキャプチャグループ <code>(...)</code> があると一致全体ではなくグループ部分のみを返します。実装コード・関数出力タブに表示される互換診断注記を確認の上、対象言語のランタイムでも必ず動作確認を行ってください。
+          </li>
+          <li>
+            <strong>免責事項:</strong> 本ツールのプリセットおよび検査用数字の表示はシステム実装・データ整形の補助を目的としたものであり、適格請求書発行事業者の登録有効性や実在性を保証するものではありません。税務・経理上の正式な番号確認には必ず国税庁の公表サイトをご利用ください。
+          </li>
+        </ul>
+      </div>
+    </details>
+  </div>
+</ToolLayout>
