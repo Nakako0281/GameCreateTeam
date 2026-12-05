@@ -13,9 +13,9 @@ description: AutoGrowth Studio の標準運用ワークフロー全体。セッ�
 
 ## 2. サブエージェント協働プロトコル（Adaptive）
 単独判断での見落としを防ぐため、`.claude/agents/` の 01〜06 のロールを意識し、重要設計・新規ツール企画・セキュリティ境界変更・リリース前監査・**ルール例外や人間指摘による方針反転検討時**には Agent ツール（`subagent_type` にエージェント名を指定）で以下を招集する：
-- 企画・SEO時: `01_market_seo_strategist` ＋ `05_devils_advocate_critic`
-- 実装・UI大幅変更時: `02_product_ux_architect` ＋ `03_security_privacy_officer`
-- 大規模リリース前・例外/方針再検討時: `05_devils_advocate_critic` ＋ `03_security_privacy_officer` ＋ `06_growth_qa_analyst`
+- 企画・SEO時: 01 `market-seo-strategist` ＋ 05 `devils-advocate-critic`
+- 実装・UI大幅変更時: 02 `product-ux-architect` ＋ 03 `security-privacy-officer`
+- 大規模リリース前・例外/方針再検討時: 05 `devils-advocate-critic` ＋ 03 `security-privacy-officer` ＋ 06 `growth-qa-analyst`
 
 ※ 通常フロー内の Size S ドキュメント整備や軽微修正では不要な招集を行わず迅速にバッチ処理を進める。
 

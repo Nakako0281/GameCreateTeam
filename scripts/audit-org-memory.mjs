@@ -219,8 +219,10 @@ export function auditPublishedToolSync(root = process.cwd()) {
   return errors
 }
 
+// 旧ブランド・旧役割呼称に加え、Gemini/Antigravity 時代の旧エージェント名（`05_devils_advocate_critic` 形式）と
+// 旧設定パス（`.agents/`）を検出する（L-26 移行後の取り残し防止）。現行名は `.claude/agents/<kebab-case>.md`。
 const LEGACY_BRAND_OR_ROLE_RE =
-  /\b(?:LocalBox|TabChest|OTEMOTO)\b|temoto-box\.com|\bTEMOTO\b|従業員兼最終責任者/
+  /\b(?:LocalBox|TabChest|OTEMOTO)\b|temoto-box\.com|\bTEMOTO\b|従業員兼最終責任者|\b0[1-6]_[a-z]+(?:_[a-z]+)+\b|(?<![\w-])\.agents\//
 
 export function auditBrandAndRoleTerminology(root = process.cwd()) {
   const errors = []
