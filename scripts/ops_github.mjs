@@ -149,6 +149,11 @@ const STANDARD_LABELS = [
     color: 'cfd3d7',
     description: '計画ロードマップ・定例運用タスク（欠陥自己発見率の分母外）',
   },
+  {
+    name: 'type:todo-board',
+    color: '5319e7',
+    description: '人間向けやることリスト（github-actions[bot] が自動更新するピン留めIssue）',
+  },
 ]
 
 const DISCOVERER_ORIGIN_LABELS = [
@@ -282,7 +287,7 @@ function splitCsv(val) {
     .filter(Boolean)
 }
 
-async function githubRequest(path, method = 'GET', body = undefined) {
+export async function githubRequest(path, method = 'GET', body = undefined) {
   const token = getGitHubToken()
   const res = await fetch(`${API_BASE}${path}`, {
     method,
@@ -321,7 +326,7 @@ async function githubTextRequest(path) {
   return res.text()
 }
 
-async function githubGraphql(query, variables = {}) {
+export async function githubGraphql(query, variables = {}) {
   const token = getGitHubToken()
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
