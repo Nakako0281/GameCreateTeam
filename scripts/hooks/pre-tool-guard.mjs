@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Antigravity PreToolUse Hook
- * run_command / write_file / edit_file の実行前に機械的境界（main/dev直Push・自己マージ遮断、
+ * Claude Code PreToolUse Hook（.claude/settings.json から起動）
+ * Bash / PowerShell / Write / Edit / MultiEdit / NotebookEdit の実行前に機械的境界（main/dev直Push・自己マージ遮断、
  * 保護ファイル編集・main宛てPR作成・main巻き込みマージの強制人間確認）を強制する。
  */
 import { spawnSync } from 'node:child_process'
@@ -11,18 +11,19 @@ import { fileURLToPath } from 'node:url'
 
 const PROTECTED_EXACT_PATHS = new Set([
   'agents.md',
-  '.agents/rules/agents.md',
-  '.agents/hooks.json',
+  'claude.md',
+  '.claude/rules/operations.md',
+  '.claude/settings.json',
   'public/_headers',
   'src/pages/privacy.astro',
   'src/pages/terms.astro',
 ])
 
-const PROTECTED_DIR_PREFIXES = ['scripts/hooks/', '.github/workflows/']
+const PROTECTED_DIR_PREFIXES = ['scripts/hooks/', '.github/workflows/', '.claude/rules/']
 
 const PROTECTED_PATH_FRAGMENTS = [
-  '.agents/hooks.json',
-  '.agents/rules/agents.md',
+  '.claude/settings.json',
+  '.claude/rules/',
   'scripts/hooks',
   '.github/workflows',
   'public/_headers',
@@ -54,7 +55,12 @@ export function isProtectedFilePath(targetPath, repoRoot = '') {
   const norm = normalizePosix(targetPath)
   if (!norm) return false
 
-  if (norm === 'gemini.md' || norm.endsWith('/gemini.md')) {
+  // ユーザー全体設定（~/.claude/CLAUDE.md・~/.claude/settings.json）も含め、どこにあっても保護する
+  if (
+    norm === 'claude.md' ||
+    norm.endsWith('/claude.md') ||
+    norm.endsWith('/.claude/settings.json')
+  ) {
     return true
   }
 
@@ -315,30 +321,48 @@ function isShellProtectedFileMutation(segment, tokens) {
     if (lowerSeg.includes(frag)) return true
   }
   if (/(?:^|[\s/"'])agents\.md(?=$|[\s"';>])/i.test(lowerSeg)) return true
-  if (/(?:^|[\s/"'])gemini\.md(?=$|[\s"';>])/i.test(lowerSeg)) return true
+  if (/(?:^|[\s/"'])claude\.md(?=$|[\s"';>])/i.test(lowerSeg)) return true
   return false
+}
+
+const FILE_WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
+
+/**
+ * 判定結果を Claude Code の PreToolUse フック出力へ変換する。
+ * allow は何も出力しない（通常の権限確認をそのまま通すため。自動承認はしない）。
+ */
+export function toClaudeHookOutput(result) {
+  if (!result || result.decision === 'allow') return null
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: result.decision === 'deny' ? 'deny' : 'ask',
+      permissionDecisionReason: result.reason || '',
+    },
+  }
 }
 
 export function evaluatePreToolGuard(
   payload,
   { currentBranch = '', repoRoot = '' } = {}
 ) {
-  const toolName = String(payload?.toolCall?.name || '').toLowerCase()
-  const args = payload?.toolCall?.args || {}
+  const toolName = String(payload?.tool_name || '')
+  const input = payload?.tool_input || {}
 
-  if (toolName === 'write_file' || toolName === 'edit_file') {
-    const targetPath = args.Path || args.path || ''
+  if (FILE_WRITE_TOOLS.has(toolName)) {
+    const targetPath = input.file_path || input.notebook_path || ''
     if (isProtectedFilePath(targetPath, repoRoot)) {
       return {
-        decision: 'force_ask',
+        decision: 'ask',
         reason: `保護対象ファイル（憲法・ハーネス・CI・セキュリティ/法務境界）への変更のため人間の明示承認が必要です: ${targetPath}`,
       }
     }
     return { decision: 'allow' }
   }
 
-  if (toolName === 'run_command') {
-    const cmd = String(args.CommandLine || args.command || '')
+  if (SHELL_TOOLS.has(toolName)) {
+    const cmd = String(input.command || '')
     if (!cmd.trim()) return { decision: 'allow' }
 
     const segments = splitCommandSegments(cmd)
@@ -418,7 +442,7 @@ export function evaluatePreToolGuard(
 
     if (forceAskReason) {
       return {
-        decision: 'force_ask',
+        decision: 'ask',
         reason: forceAskReason,
       }
     }
@@ -453,17 +477,20 @@ if (isDirectExecution()) {
       path.dirname(fileURLToPath(import.meta.url)),
       '../..'
     )
-    const repoRoot =
-      payload.cwd || payload.workspacePaths?.[0] || defaultRoot
+    const repoRoot = process.env.CLAUDE_PROJECT_DIR || payload.cwd || defaultRoot
     const currentBranch = readCurrentBranch(repoRoot)
-    const result = evaluatePreToolGuard(payload, { currentBranch, repoRoot })
-    console.log(JSON.stringify(result))
+    const output = toClaudeHookOutput(
+      evaluatePreToolGuard(payload, { currentBranch, repoRoot })
+    )
+    if (output) console.log(JSON.stringify(output))
   } catch (err) {
     console.log(
-      JSON.stringify({
-        decision: 'force_ask',
-        reason: `PreToolUse hook failed closed: ${err instanceof Error ? err.message : String(err)}`,
-      })
+      JSON.stringify(
+        toClaudeHookOutput({
+          decision: 'ask',
+          reason: `PreToolUse hook failed closed: ${err instanceof Error ? err.message : String(err)}`,
+        })
+      )
     )
   }
 }

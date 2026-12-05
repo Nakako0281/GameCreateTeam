@@ -70,7 +70,7 @@ jobs:
               PRICING_CHANGED="true"
             fi
             case "$file" in
-              docs/*|.agents/*|.github/ISSUE_TEMPLATE/*|README.md|AGENTS.md)
+              docs/*|.claude/agents/*|.claude/skills/*|.claude/rules/*|.github/ISSUE_TEMPLATE/*|README.md|AGENTS.md|CLAUDE.md)
                 ;;
               *)
                 DOCS_ONLY="false"

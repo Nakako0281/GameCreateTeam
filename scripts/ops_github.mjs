@@ -764,7 +764,8 @@ export function validateCreatePrBranchGuard({
 
 const DOCS_ONLY_FILE_PATTERNS = [
   /^docs\//,
-  /^\.agents\//,
+  /^\.claude\/(?:agents|skills|rules)\//,
+  /^CLAUDE\.md$/,
   /^\.github\/ISSUE_TEMPLATE\//,
   /^\.github\/pull_request_template\.md$/i,
   /^README\.md$/,
