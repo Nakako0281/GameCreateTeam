@@ -129,9 +129,10 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     expect(auditAlwaysOnRuleBudget(REPO_ROOT)).toEqual([])
 
     const overBudget = auditAlwaysOnRuleBudget(REPO_ROOT, 10)
-    expect(overBudget).toHaveLength(2)
-    expect(overBudget[0]).toContain('[RuleBudget Warning]')
-    expect(overBudget[1]).toContain('[RuleBudget Warning]')
+    // 常時読み込み3ファイル（AGENTS.md / CLAUDE.md / .claude/rules/OPERATIONS.md）が予算対象
+    expect(overBudget).toHaveLength(3)
+    for (const w of overBudget) expect(w).toContain('[RuleBudget Warning]')
+    expect(overBudget.join('\n')).toContain('CLAUDE.md')
   })
 
   it('verifies 5-file published tool sync, terminology hygiene, and postmortem tier/evidence tags (L-17, L-18, #56)', () => {

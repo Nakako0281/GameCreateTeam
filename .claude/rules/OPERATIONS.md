@@ -1,4 +1,4 @@
-# AutoGrowth Studio 運用細則 (`.agents/rules/AGENTS.md`)
+# AutoGrowth Studio 運用細則 (`.claude/rules/OPERATIONS.md`)
 
 本ファイルは [`AGENTS.md`](../../AGENTS.md) を技術・運用レベルへ落とし込んだ実務規範である。
 
@@ -33,8 +33,8 @@
   - **Size L（3〜4pt）**: 新規ツール1本（`new-tool`）・大規模構成変更 ➔ 専用 PR（1件）で完遂。
 - **2層ブランチ運用と3層ハーネス強制**:
   - 通常作業は最新 `dev` から作業ブランチを切り `dev` 宛て Draft PR を作成する。
-  - `origin/main` が `origin/dev` より先行・競合時は、変則リリースPRや未マージ `main` を混ぜた連鎖PRを禁止し、`AGENTS.md` §3-2（Tier 2）に従い `main ➔ dev` 同期または事前相談を先行する（`.agents/hooks.json`・`ops_github.mjs`・`ci.yml` で物理拘束）。
-  - ドキュメント・ルール専用PR（`docs/**`, `.agents/**`, `.github/ISSUE_TEMPLATE/**`, `README.md`, `AGENTS.md` のみ）は軽量検証のみ実行する。`ready-pr` 全通過前の Ready 昇格、`main`/`dev` 直Push、自己マージは厳禁。
+  - `origin/main` が `origin/dev` より先行・競合時は、変則リリースPRや未マージ `main` を混ぜた連鎖PRを禁止し、`AGENTS.md` §3-2（Tier 2）に従い `main ➔ dev` 同期または事前相談を先行する（`.claude/settings.json` のフック・`ops_github.mjs`・`ci.yml` で物理拘束）。
+  - ドキュメント・ルール専用PR（`docs/**`, `.claude/{agents,skills,rules}/**`・`CLAUDE.md`, `.github/ISSUE_TEMPLATE/**`, `README.md`, `AGENTS.md` のみ）は軽量検証のみ実行する。`ready-pr` 全通過前の Ready 昇格、`main`/`dev` 直Push、自己マージは厳禁。
 
 ---
 
@@ -56,5 +56,5 @@
 
 ## 5. サブエージェント協働ルール
 
-- 重要設計・新規ツール企画・セキュリティ境界変更・戦略見直し・リリース前監査・週次振り返り、および **ルール例外や人間指摘による方針反転を検討する際** は、`.agents/members/01`〜`06`（特に `05` と `03`）を招集して協議する（親AIの推し案へ偏らせないフラットな材料を渡し、アンカリングを防止する）。
+- 重要設計・新規ツール企画・セキュリティ境界変更・戦略見直し・リリース前監査・週次振り返り、および **ルール例外や人間指摘による方針反転を検討する際** は、`.claude/agents/` の 01〜06 サブエージェント（特に `05 devils-advocate-critic` と `03 security-privacy-officer`）を Agent ツールで招集して協議する（親AIの推し案へ偏らせないフラットな材料を渡し、アンカリングを防止する）。
 - 一方、通常フロー内の Size S ドキュメント・軽微修正では不要な会議を省き効率化する。

@@ -3,7 +3,7 @@
 - **日付**: 2026-11-23
 - **ステータス**: 採用（Accepted）
 - **決定者**: 人間メンバー ＋ AI組織協議（`00`, `03`, `05`, `06` 合意）
-- **関連**: [`AGENTS.md`](../../AGENTS.md)、[`.agents/rules/AGENTS.md`](../../.agents/rules/AGENTS.md)、[`.agents/hooks.json`](../../.agents/hooks.json)、[`scripts/ops_github.mjs`](../../scripts/ops_github.mjs)、[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)、Issue #56
+- **関連**: [`AGENTS.md`](../../AGENTS.md)、[`.claude/rules/OPERATIONS.md`](../../.claude/rules/OPERATIONS.md)、[`.claude/settings.json`](../../.claude/settings.json)、[`scripts/ops_github.mjs`](../../scripts/ops_github.mjs)、[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)、Issue #56
 
 ---
 
@@ -78,7 +78,7 @@ Tier 2 で停止する際は「どうしましょうか？」と投げず、必�
      - 採択理由と受容されたリスク: ...
      ```
 3. **規範の優先順位**:
-   - `AGENTS.md（憲法） > .agents/rules/AGENTS.md（細則）≒ docs/ADR/（確定ADR） > .agents/skills/（手順） > docs/STATE.md・Issueメモ`。
+   - `AGENTS.md（憲法） > .claude/rules/OPERATIONS.md（細則）≒ docs/ADR/（確定ADR） > .claude/skills/（手順） > docs/STATE.md・Issueメモ`。
    - 下位メモ（`STATE.md` 等）で上位規範（2層ブランチ運用等）を上書きしてはならない。
 
 ---
@@ -87,8 +87,8 @@ Tier 2 で停止する際は「どうしましょうか？」と投げず、必�
 
 | 区分 | ハーネスで物理強制できる領域（実装済み） | ハーネスで縛れない限界（最小ルール＋摩擦で支える） |
 | :--- | :--- | :--- |
-| **対象** | ・**Layer 1 (`.agents/hooks.json`)**: `SessionStart` での `main` 先行/保護ブランチ警告自動注入、`PreToolUse` での `main`/`dev` 直Commit/Push・PR自己マージ `deny`、保護ファイル・`main` マージ・`main` 宛てPR・`--allow-exception` の `force_ask`<br>・**Layer 2 (`scripts/ops_github.mjs`)**: `status` の `branch_sync` 自動計測、`create-pr` の `base=main` / 連鎖PR fail-closed ブロック<br>・**Layer 3 (`.github/workflows/ci.yml` + Rulesets)**: `base_ref=main` 時の `main ⊆ dev`・`head=dev` サーバー検証 | ・チャット文面でのシコファンシー（即座な迎合反転）判定<br>・人間提案とAI案のどちらが根拠で優位かの意味的判定<br>・指示の業務目的上の矛盾の解釈 |
+| **対象** | ・**Layer 1 (`.claude/settings.json` ＋ `scripts/hooks/`。2026-12-05 に `.claude/settings.json` から移行・ADR-006)**: `SessionStart` での `main` 先行/保護ブランチ警告自動注入、`PreToolUse` での `main`/`dev` 直Commit/Push・PR自己マージ `deny`、保護ファイル・`main` マージ・`main` 宛てPR・`--allow-exception` の `ask`<br>・**Layer 2 (`scripts/ops_github.mjs`)**: `status` の `branch_sync` 自動計測、`create-pr` の `base=main` / 連鎖PR fail-closed ブロック<br>・**Layer 3 (`.github/workflows/ci.yml` + Rulesets)**: `base_ref=main` 時の `main ⊆ dev`・`head=dev` サーバー検証 | ・チャット文面でのシコファンシー（即座な迎合反転）判定<br>・人間提案とAI案のどちらが根拠で優位かの意味的判定<br>・指示の業務目的上の矛盾の解釈 |
 
 ### 機械化境界ポリシー（ルール肥大化防止）
 - **機械化すべきもの**: ブランチ状態、CI環境一致、信頼境界の実動作（`ops-github-trust.test.ts`）、料金スキーマ、PII定量ベンチマーク、フック設定実在など**客観検証可能な不変条件**。
-- **機械化禁止のもの**: 精神論・態度・議論姿勢に関する語句を正規表現で検査するルールや、形骸化する定型チェックボックスの強制。これらは `AGENTS.md` / `.agents/rules/AGENTS.md` の行数ソフト予算（各90行目安）内で簡潔な原則として維持する。
+- **機械化禁止のもの**: 精神論・態度・議論姿勢に関する語句を正規表現で検査するルールや、形骸化する定型チェックボックスの強制。これらは `AGENTS.md` / `.claude/rules/OPERATIONS.md` の行数ソフト予算（各90行目安）内で簡潔な原則として維持する。

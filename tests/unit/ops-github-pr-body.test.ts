@@ -9,7 +9,8 @@ describe('ops_github PR template & acceptance body validation (Issue #55)', () =
     expect(
       isDocsOnlyChangedFiles([
         'docs/STATE.md',
-        '.agents/skills/daily-ops/SKILL.md',
+        '.claude/skills/daily-ops/SKILL.md',
+        'CLAUDE.md',
         '.github/pull_request_template.md',
         'README.md',
       ])

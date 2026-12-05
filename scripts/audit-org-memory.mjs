@@ -40,7 +40,9 @@ const RETIRED_MODEL_IDS = new Set([
 
 const REQUIRED_MEMORY_FILES = [
   'AGENTS.md',
-  '.agents/rules/AGENTS.md',
+  'CLAUDE.md',
+  '.claude/rules/OPERATIONS.md',
+  '.claude/settings.json',
   'docs/STATE.md',
   'docs/POSTMORTEM_AND_LESSONS.md',
   'docs/METRICS_LOG.md',
@@ -49,16 +51,72 @@ const REQUIRED_MEMORY_FILES = [
   'docs/ADR/ADR-001-business-strategy.md',
   'docs/ADR/ADR-002-tech-security-architecture.md',
   'docs/ADR/ADR-005-governance-escalation-and-roles.md',
+  'docs/ADR/ADR-006-runtime-migration-to-claude-code.md',
 ]
 
 export const RULE_LINE_BUDGET = 90
+
+export const REQUIRED_HOOK_SCRIPTS = {
+  SessionStart: 'scripts/hooks/session-start.mjs',
+  PreToolUse: 'scripts/hooks/pre-tool-guard.mjs',
+}
+export const REQUIRED_GUARDED_TOOLS = ['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']
+
+/**
+ * Claude Code ハーネス設定（.claude/settings.json）の検査。
+ * 必須フックの配線・ガード対象ツールの網羅・参照スクリプトの実在を確認する。
+ */
+export function auditClaudeHarnessSettings(root = process.cwd()) {
+  const errors = []
+  const rel = '.claude/settings.json'
+  const full = path.join(root, rel)
+  if (!fs.existsSync(full)) return [`[Harness] Missing ${rel}`]
+  let cfg
+  try {
+    cfg = JSON.parse(fs.readFileSync(full, 'utf-8'))
+  } catch (err) {
+    return [`[Harness] Invalid JSON in ${rel}: ${err instanceof Error ? err.message : String(err)}`]
+  }
+  const hooks = cfg?.hooks
+  if (!hooks || typeof hooks !== 'object') return [`[Harness] ${rel} defines no hooks`]
+  if (cfg.disableAllHooks === true) errors.push(`[Harness] ${rel} must not set disableAllHooks`)
+
+  for (const [event, script] of Object.entries(REQUIRED_HOOK_SCRIPTS)) {
+    const groups = (Array.isArray(hooks[event]) ? hooks[event] : []).filter((g) =>
+      (g?.hooks || []).some((h) => String(h?.command || '').includes(script))
+    )
+    if (groups.length === 0) {
+      errors.push(`[Harness] ${rel} ${event} must run ${script}`)
+      continue
+    }
+    if (event === 'PreToolUse') {
+      const covered = new Set(groups.flatMap((g) => String(g.matcher || '').split('|')))
+      for (const tool of REQUIRED_GUARDED_TOOLS) {
+        if (!covered.has(tool)) errors.push(`[Harness] ${rel} PreToolUse matcher must include ${tool}`)
+      }
+    }
+  }
+
+  for (const groups of Object.values(hooks)) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const h of g?.hooks || []) {
+        for (const ref of String(h?.command || '').match(/scripts\/[^\s"']+\.(?:mjs|js|sh|ps1)/g) || []) {
+          if (!fs.existsSync(path.join(root, ref))) {
+            errors.push(`[Harness] Hook command references missing script: ${ref}`)
+          }
+        }
+      }
+    }
+  }
+  return errors
+}
 
 export function auditAlwaysOnRuleBudget(
   root = process.cwd(),
   budget = RULE_LINE_BUDGET
 ) {
   const budgetWarnings = []
-  for (const rel of ['AGENTS.md', '.agents/rules/AGENTS.md']) {
+  for (const rel of ['AGENTS.md', 'CLAUDE.md', '.claude/rules/OPERATIONS.md']) {
     const full = path.join(root, rel)
     if (!fs.existsSync(full)) continue
     const lineCount = fs.readFileSync(full, 'utf-8').split(/\r?\n/).length
@@ -189,7 +247,7 @@ export function auditBrandAndRoleTerminology(root = process.cwd()) {
     candidateFiles.push(f)
   }
   candidateFiles.push(
-    ...walkTextFiles(path.join(root, '.agents'), /\.md$/i),
+    ...walkTextFiles(path.join(root, '.claude'), /\.md$/i),
     ...walkTextFiles(path.join(root, 'docs', 'promotions'), /\.md$/i)
   )
 
@@ -268,7 +326,7 @@ const POSTMORTEM_ROW_RE = /^\|\s*\*\*(L-\d+)\*\*\s*\|/
 const POSTMORTEM_TIER_RE =
   /\[Tier\s+(?:A:\s*Code\/Test|B:\s*Harness\/CLI|C:\s*Principle)\]/
 const POSTMORTEM_EVIDENCE_PATH_RE =
-  /(?:scripts\/|src\/|tests\/|\.agents\/|\.github\/|docs\/ADR\/|public\/|astro\.config\.mjs)/
+  /(?:scripts\/|src\/|tests\/|\.claude\/|\.github\/|docs\/ADR\/|public\/|astro\.config\.mjs)/
 
 export function auditPostmortemClassification(
   postmortemText = '',
@@ -290,7 +348,7 @@ export function auditPostmortemClassification(
     }
     if (!POSTMORTEM_EVIDENCE_PATH_RE.test(line)) {
       errors.push(
-        `[Postmortem] ${sourceLabel} (${id}) missing concrete repository artifact path (scripts/, src/, tests/, .agents/, .github/, or docs/ADR/)`
+        `[Postmortem] ${sourceLabel} (${id}) missing concrete repository artifact path (scripts/, src/, tests/, .claude/, .github/, or docs/ADR/)`
       )
     }
   }
@@ -469,53 +527,8 @@ export function runOrgMemoryAudit({
   // 常時読み込みルールのコンテキスト予算ソフト警告（Issue #56）
   warnings.push(...auditAlwaysOnRuleBudget(root))
 
-  // ハーネス設定 (.agents/hooks.json) とフックスクリプトの実在・JSON妥当性チェック
-  const hooksJsonPath = path.join(root, '.agents', 'hooks.json')
-  if (!fs.existsSync(hooksJsonPath)) {
-    errors.push('[Harness] Missing .agents/hooks.json')
-  } else {
-    try {
-      const hooksCfg = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf-8'))
-      if (!hooksCfg || typeof hooksCfg !== 'object' || Array.isArray(hooksCfg)) {
-        errors.push('[Harness] .agents/hooks.json must be a JSON object')
-      } else {
-        const commands = []
-        for (const hookDef of Object.values(hooksCfg)) {
-          if (!hookDef || typeof hookDef !== 'object') continue
-          for (const event of ['SessionStart', 'PreInvocation', 'PostInvocation', 'Stop']) {
-            for (const item of hookDef[event] || []) {
-              if (item?.command) commands.push(item.command)
-            }
-          }
-          for (const event of ['PreToolUse', 'PostToolUse']) {
-            for (const group of hookDef[event] || []) {
-              for (const item of group?.hooks || []) {
-                if (item?.command) commands.push(item.command)
-              }
-            }
-          }
-        }
-        if (commands.length === 0) {
-          errors.push('[Harness] .agents/hooks.json defines no hook commands')
-        }
-        for (const cmd of commands) {
-          const scriptMatches = cmd.match(/(?:\.\.?\/)?scripts\/[^\s"']+\.(?:mjs|js|sh|ps1)/g) || []
-          for (const scriptRef of scriptMatches) {
-            const resolved = path.resolve(path.join(root, '.agents'), scriptRef)
-            if (!fs.existsSync(resolved)) {
-              errors.push(
-                `[Harness] Hook command references missing script: ${scriptRef}`
-              )
-            }
-          }
-        }
-      }
-    } catch (err) {
-      errors.push(
-        `[Harness] Invalid JSON in .agents/hooks.json: ${err instanceof Error ? err.message : String(err)}`
-      )
-    }
-  }
+  // ハーネス設定 (.claude/settings.json) とフックスクリプトの実在・JSON妥当性チェック
+  errors.push(...auditClaudeHarnessSettings(root))
 
   // 信頼境界＆プロンプトインジェクション対策ガード（L-12）
   const templateDir = path.join(root, '.github', 'ISSUE_TEMPLATE')
@@ -701,9 +714,10 @@ export function runOrgMemoryAudit({
   // 廃止キー残存チェック
   for (const rel of [
     'AGENTS.md',
-    '.agents/rules/AGENTS.md',
-    '.agents/skills/daily-ops/SKILL.md',
-    '.agents/skills/autonomous-web-studio/SKILL.md',
+    'CLAUDE.md',
+    '.claude/rules/OPERATIONS.md',
+    '.claude/skills/daily-ops/SKILL.md',
+    '.claude/skills/autonomous-web-studio/SKILL.md',
   ]) {
     const full = path.join(root, rel)
     if (!fs.existsSync(full)) continue
