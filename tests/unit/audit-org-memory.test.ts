@@ -139,6 +139,26 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     expect(auditPublishedToolSync(REPO_ROOT)).toEqual([])
     expect(auditBrandAndRoleTerminology(REPO_ROOT)).toEqual([])
 
+    // L-26: Gemini/Antigravity 時代の旧エージェント名・旧設定パスの取り残しを検出する
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-agent-'))
+    try {
+      fs.mkdirSync(path.join(tmp, '.claude', 'skills', 'x'), { recursive: true })
+      const skill = path.join(tmp, '.claude', 'skills', 'x', 'SKILL.md')
+      fs.writeFileSync(skill, '- 企画時: `01_market_seo_strategist` を招集\n')
+      expect(auditBrandAndRoleTerminology(tmp).join('\n')).toContain(
+        '01_market_seo_strategist'
+      )
+      fs.writeFileSync(skill, '- 設定は `.agents/rules/AGENTS.md` を参照\n')
+      expect(auditBrandAndRoleTerminology(tmp).join('\n')).toContain('.agents/')
+      fs.writeFileSync(
+        skill,
+        '- 企画時: 01 `market-seo-strategist` を招集（`.claude/agents/`）\n'
+      )
+      expect(auditBrandAndRoleTerminology(tmp)).toEqual([])
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+
     const goodPostmortem =
       '| **L-99** | テスト失敗 | 原因 | `[Tier B: Harness/CLI]` `scripts/audit-org-memory.mjs` に検査追加 |'
     expect(auditPostmortemClassification(goodPostmortem, 'test.md')).toEqual([])

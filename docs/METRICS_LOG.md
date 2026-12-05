@@ -120,6 +120,6 @@
 
 常時読み込みルール（各90行ソフト予算）の肥大化と教訓の形骸化を防ぐため、週次 `audit-and-evolve` で実測行数・教訓レイヤー内訳・退役/昇格判断を記録する。
 
-| 監査日 | `AGENTS.md` | `.agents/rules/AGENTS.md` | 合計行数 | 追加教訓の層内訳 | ルール退役・統合・CLI昇格の判断結果 |
+| 監査日 | `AGENTS.md` | `.claude/rules/OPERATIONS.md`（旧 `.agents/rules/AGENTS.md`） | 合計行数 | 追加教訓の層内訳 | ルール退役・統合・CLI昇格の判断結果 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
 | `2026-11-26` | 62行 | 60行 | 122行 (予算内) | `Tier B` × 2件 (L-17, L-18) / `Tier C` × 0件 | 常時ルールはPR #67で156行→122行(▲21.8%)へ削減済のため現状維持。全教訓(L-01〜L-18)へ `Tier A/B/C`＋証跡パス検査(`auditPostmortemClassification`)を導入し、形骸化していた `found-by:*` 運用を `ops_github.mjs` CLI入口強制へ昇格。下位文書の廃止呼称ドリフト2箇所も一掃（Issue #56 完了）。 |
