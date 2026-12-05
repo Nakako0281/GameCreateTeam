@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   evaluateBranchSync,
@@ -36,10 +38,16 @@ describe('ops_github branch sync & create-pr governance guard (Layer 2)', () => 
       behind_by: 0,
       files: [],
     })
-    expect(mergeCommitOnly.needs_escalation).toBe(true)
+    // 前回リリースのマージ記録だけ（中身ゼロ）は乖離ではない（L-27）
+    expect(mergeCommitOnly.needs_escalation).toBe(false)
+    expect(mergeCommitOnly.warning).toBeNull()
     expect(mergeCommitOnly.changed_files_count).toBe(0)
     expect(mergeCommitOnly.sync_kind).toBe('merge_commit_only')
-    expect(mergeCommitOnly.warning).toContain('0 file diffs')
+    expect(mergeCommitOnly.note).toContain('0 file diffs')
+
+    // ファイル差分数が取得できない場合は判定不能としてエスカレーション（fail-closed）
+    const unknownFiles = evaluateBranchSync({ status: 'ahead', ahead_by: 1, behind_by: 0 })
+    expect(unknownFiles.needs_escalation).toBe(true)
 
     const contentDiverged = evaluateBranchSync({
       status: 'diverged',
@@ -49,6 +57,7 @@ describe('ops_github branch sync & create-pr governance guard (Layer 2)', () => 
     })
     expect(contentDiverged.changed_files_count).toBe(1)
     expect(contentDiverged.sync_kind).toBe('content_diverged')
+    expect(contentDiverged.needs_escalation).toBe(true)
   })
 
   it('enforces dev-only release PRs to main unless explicit exception reason is given', () => {
@@ -100,6 +109,29 @@ describe('ops_github branch sync & create-pr governance guard (Layer 2)', () => 
       }).allowed
     ).toBe(false)
 
+    // 中身ゼロのマージ記録だけ main が先行している場合、dev からのリリース PR は許可（L-27）
+    const mergeOnlySync = evaluateBranchSync({
+      status: 'diverged',
+      ahead_by: 1,
+      behind_by: 5,
+      files: [],
+    })
+    expect(
+      validateCreatePrBranchGuard({ head: 'dev', base: 'main', branchSync: mergeOnlySync })
+    ).toEqual({ allowed: true, override_used: false, reason: null })
+    // head が dev 以外なら従来どおり拒否
+    expect(
+      validateCreatePrBranchGuard({ head: 'feat/x', base: 'main', branchSync: mergeOnlySync }).allowed
+    ).toBe(false)
+    // needs_escalation が立っていなくても、sync_kind が不明で main 先行なら拒否（fail-closed）
+    expect(
+      validateCreatePrBranchGuard({
+        head: 'dev',
+        base: 'main',
+        branchSync: { main_ahead_by: 1, needs_escalation: false },
+      }).allowed
+    ).toBe(false)
+
     const overridden = validateCreatePrBranchGuard({
       head: 'release/emergency',
       base: 'main',
@@ -135,5 +167,16 @@ describe('ops_github branch sync & create-pr governance guard (Layer 2)', () => 
         headContainsUnmergedMain: true,
       }).allowed
     ).toBe(true)
+  })
+})
+
+describe('CI release gate (Layer 3, L-27)', () => {
+  const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf-8')
+
+  it('allows content-free main merge commits but still blocks real main-only changes', () => {
+    expect(ci).toContain('git merge-base --is-ancestor origin/main origin/dev')
+    expect(ci).toContain('git diff --quiet origin/dev...origin/main')
+    expect(ci).toMatch(/ERROR: origin\/main contains changes not yet in origin\/dev[\s\S]*exit 1/)
+    expect(ci).toContain("release:exception-approved")
   })
 })

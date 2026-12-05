@@ -35,6 +35,22 @@ describe('Claude Code harness hooks (Layer 1)', () => {
       expect(msg).toContain('origin/main is ahead of origin/dev by 2 commit(s)')
       expect(msg).toContain('protected branch "dev"')
     })
+
+    it('does not alert when main is ahead only by content-free merge commits (L-27)', () => {
+      expect(
+        buildSessionStartOutput({
+          currentBranch: 'feat/x',
+          mainAheadBy: 1,
+          devAheadBy: 3,
+          mainHasContentDiff: false,
+        })
+      ).toEqual({})
+      // 差分有無が不明（未指定）なら従来どおり警告する（fail-closed）
+      expect(
+        buildSessionStartOutput({ currentBranch: 'feat/x', mainAheadBy: 1, devAheadBy: 3 })
+          .hookSpecificOutput?.additionalContext
+      ).toContain('origin/main is ahead')
+    })
   })
 
   describe('pre-tool-guard hook', () => {
