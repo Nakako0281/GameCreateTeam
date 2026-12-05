@@ -37,6 +37,7 @@ const appVersion = getAppVersionInfo()
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="app-version" content={appVersion.metaContent} />
+    <meta name="google-adsense-account" content={SITE_CONFIG.adsenseAccountId} />
     <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     {shouldNoindex && <meta name="robots" content="noindex, nofollow" />}
