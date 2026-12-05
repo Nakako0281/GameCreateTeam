@@ -13,10 +13,12 @@ export function buildSessionStartOutput({
   currentBranch = '',
   mainAheadBy = 0,
   devAheadBy = 0,
+  mainHasContentDiff = true,
 } = {}) {
   const alerts = []
 
-  if (Number(mainAheadBy) > 0) {
+  // main 側にだけあるのが中身ゼロのマージ記録（リリース PR のマージ）なら乖離ではない（L-27）
+  if (Number(mainAheadBy) > 0 && mainHasContentDiff !== false) {
     alerts.push(
       `[Harness Alert] origin/main is ahead of origin/dev by ${mainAheadBy} commit(s) (dev ahead by ${devAheadBy}). Do NOT open a workaround release PR to main; escalate (Tier 2) and sync main -> dev first.`
     )
@@ -69,7 +71,18 @@ function readGitBranchCounts(repoCwd) {
     }
   }
 
-  return { currentBranch, mainAheadBy, devAheadBy }
+  // 3点 diff（merge-base..origin/main）が空なら main 固有の内容は無い。判定できなければ差分ありとみなす（fail-closed）
+  let mainHasContentDiff = true
+  if (mainAheadBy > 0) {
+    const diffRes = spawnSync(
+      'git',
+      ['diff', '--quiet', 'origin/dev...origin/main'],
+      { cwd: repoCwd, encoding: 'utf-8' }
+    )
+    if (diffRes.status === 0) mainHasContentDiff = false
+  }
+
+  return { currentBranch, mainAheadBy, devAheadBy, mainHasContentDiff }
 }
 
 function isDirectExecution() {
