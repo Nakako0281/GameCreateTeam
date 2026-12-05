@@ -85,6 +85,7 @@ npm run build && npm run preview
 npm run check:all
 
 # GitHub上のオープンIssue・人間完了Issue・オープンPRを一括確認
+# 先頭の human_action_queue が「あなたの作業＋あなたの判断待ち」の一覧（summary.human_action_queue_total が件数）
 npm run ops:status
 
 # 指定PRのリモートGitHub Actions CI完了を待機・検証（全緑ならDraft→Readyへ昇格）

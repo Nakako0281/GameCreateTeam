@@ -2,7 +2,7 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-12-04
+- **最終更新日**: 2026-12-05
 - **運用フェーズ**: `Phase 2 本番公開完了・Wave 3 全4ツール実装完遂（https://temotobox.com/ 本番10ツール稼働中＋11本目 regex-tester-jp PR提出）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
@@ -45,6 +45,7 @@
 - **外部入力の信頼境界（`L-12`）**: `ops_github.mjs` は `OWNER`/`COLLABORATOR`/`MEMBER` と公式 `github-actions[bot]`（`type: Bot`）・同一リポPRのみを信頼し、外部Issue・外部コメント・フォークPRは隔離して本文/タイトルをデフォルト省略する。
 - **運用ルール刷新（`L-09` & 人間待ち3日ルール）**: タスク規模（Size S / M / L）と関連性に応じて1セッションあたり目安 3〜4pt を自律バッチ消化する **Adaptive Batching** 運用。ドキュメント専用PRは軽量検証（`audit:ci-parity` ＋ `audit:memory --docs-only`）で高速完了し、`owner:human` Issue の3日以上滞留時は分割案・代替案付きでリマインドする。
 - **ガバナンス ＆ 3層ハーネス（`ADR-005` / L-15 / #55 / #56）**: `.agents/hooks.json`（`SessionStart` 乖離警告、`PreToolUse` の `main`/`dev` 直操作 `deny` ＆ 保護ファイル/`main` PR `force_ask`）、`ops_github.mjs`（`status` の `branch_sync`・`create-pr` の `main`/連鎖ガード・`ready-pr` の `.github/pull_request_template.md` 必須見出し/PC・モバイル自己受け入れ証跡/料金一次ソースURL検証）、`.github/workflows/ci.yml`（`base_ref=main` サーバーゲート）を標準装備。常時読み込みルールも純減完了（Issue #56 クローズ済み）。
+- **人間の待ち行列の可視化（`L-24`）**: `ops:status` 先頭の `human_action_queue`（`summary.human_action_queue_total`）に、`owner:human` の人間タスク（`human_task`）と `owner:ai` + `status:blocked-by-human` の人間判断待ち（`decision_waiting`）を統合表示し、72時間滞留判定・最新コメント取得も同キューへ拡張。2026-12-05 時点のキュー: #102（GSC/GA4 計測方針）。#94（本番CSP方針）も Tier 2 回答待ちだが `status:ready` のままのためキュー外（Tier 2 停止時は必ず `status:blocked-by-human` を付与すること）。
 - **ブランチ同期状態**: PR #99（`main ➔ dev` 同期）・PR #100（#75 保護WF統一）・PR #101（#93/#98/#97 UI修正）・PR #103（#95 PII強化＆ブラインドホールドアウト）・PR #104（#96 自律度KPI 4分類＆記事02帰属修正）が `dev` マージ完了済み（`main_ahead_by = 0`, `dev_ahead_by = 10`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, **2026-12-02 クローズ完了**：`https://temotobox.com/` 本番公開・疎通完了)

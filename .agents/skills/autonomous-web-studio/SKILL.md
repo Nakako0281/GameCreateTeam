@@ -8,7 +8,7 @@ description: AutoGrowth Studio の標準運用ワークフロー全体。セッ�
 ## 1. セッション開始プロトコル（必須）
 毎回コンテキストがリセットされる前提で、最初に以下を実行する：
 1. `SessionStart` フックのアラートおよび `docs/STATE.md` を読み込み、現在のフェーズ・本番ドメイン・公開中ツール・直近の課題を把握する。
-2. `npm run ops:status` を実行し、`branch_sync`・`trusted_issues`（`open_human_issues` / `open_ai_issues` / `unlabeled_trusted_issues`）・`recently_closed_human_issues`・`trusted_pull_requests` を確認する（L-12 信頼境界厳守）。
+2. `npm run ops:status` を実行し、`branch_sync`・`human_action_queue`（人間タスク＋人間判断待ち）・`trusted_issues`（`open_human_issues` / `open_ai_issues` / `unlabeled_trusted_issues`）・`recently_closed_human_issues`・`trusted_pull_requests` を確認する（L-12 信頼境界厳守）。
 3. 重要制約を確認するため [`AGENTS.md`](../../../AGENTS.md) と `docs/POSTMORTEM_AND_LESSONS.md` の最新追記分を参照する。
 
 ## 2. サブエージェント協働プロトコル（Adaptive）
