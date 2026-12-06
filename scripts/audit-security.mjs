@@ -126,6 +126,22 @@ if (!fs.existsSync(HEADERS_FILE)) {
     'https://:project.pages.dev/*',
     'X-Robots-Tag: noindex',
   ]
+  // #94 Phase 1: ゼロ送信補強ディレクティブの退行ガード（実適用検証は tests/e2e/csp-headers.spec.ts）
+  const cspLine =
+    headersContent.split(/\r?\n/).find((l) => l.trim().startsWith('Content-Security-Policy:')) || ''
+  for (const directive of [
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "worker-src 'self' blob:",
+  ]) {
+    if (!cspLine.includes(directive)) {
+      errors.push(`[Headers] Content-Security-Policy missing hardening directive: ${directive}`)
+    }
+  }
+  if (cspLine.includes("'unsafe-eval'")) {
+    errors.push("[Headers] static allowlist Content-Security-Policy must not allow 'unsafe-eval'")
+  }
   for (const h of requiredHeaders) {
     if (!headersContent.includes(h)) {
       errors.push(`[Headers] public/_headers missing required directive: ${h}`)
