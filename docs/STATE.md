@@ -2,7 +2,7 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-12-05
+- **最終更新日**: 2026-12-06
 - **運用フェーズ**: `Phase 2 本番公開完了・Wave 3 全4ツール実装完遂（https://temotobox.com/ 本番10ツール稼働中＋11本目 regex-tester-jp PR提出）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
@@ -53,14 +53,14 @@
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, **2026-12-02 クローズ完了**：`https://temotobox.com/` 本番公開・疎通完了)
   - Issue #68 `[Human] GitHub Branch Rulesets の設定` (`owner:human`, **2026-12-04 クローズ完了**)
   - Issue #33 / #57 / #89 (`owner:ai`, `status:done`, クローズ済み)
-  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (`owner:ai`, `priority:p1`, `status:review`, **4/4 全ツール実装完了**: `/tools/text-cleaner/`・`/tools/offline-qr-password/`・`/tools/jp-business-days/` 本番公開済み ＋ `/tools/regex-tester-jp/` PR提出)
+  - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (**2026-12-06 `status:done` クローズ完了**：4ツールすべて `dev` マージ＆PR #110 で `main` リリース済み)
 - **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / `https://temotobox.com/` 本番公開完了・12月上旬〜中旬申請予定)**:
   - クローズ済み: Issue #93 / #98 / #97（PR #101 `dev` マージ＆クローズ完了）、Issue #66（公開記念技術記事投稿・**2026-12-04 クローズ完了**）
-  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, **Google公式一次ソース検証完了・Tier 2 事前相談4点セット提示済み**：`support.google.com/adsense/answer/16283098` の Strict CSP 方針と静的 `_headers` の両立設計につき人間判断待ち)
+  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, **2026-12-05 人間決定：Phase 1 実装 ＋ Phase 2 は案2-A（Pages Functions nonce Strict CSP）**。2026-12-06 Phase 1 を PR 提出：`_headers` に `form-action 'none'`・`frame-ancestors 'none'`・`worker-src 'self' blob:` と GA4 公式ドメイン（2026-12-06 一次ソース確認）を追加、`tests/e2e/csp-headers.spec.ts` で `_headers` 実適用・全16ルート＋PDF.js Worker の CSP 違反0件を証明、`audit:security` に退行ガード、`LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4 に Report-Only 観測手順。残: Phase 2-A（AdSense スクリプト有効化の直前）)
   - Issue #102 `アナリティクスについて` (`owner:ai`, `type:seo-growth`, `priority:p1`, `status:blocked-by-human`, `origin:planned`, **2026-12-03 トリアージ完了・`01/06`＆`03/05` 独立監査済みTier 2提案提示済み**：GSC最優先 ➔ #94後GA4標準PV［拡張計測のフォーム/検索/DL OFF・GoogleシグナルOFF］➔ 合格後AdSense、Cloudflare Web Analytics自動挿入OFF維持、認証鍵ゼロPhase 1スナップショットPDCA・GA4先行時のEEA/UK［GDPR］扱い等3論点につき人間判断待ち)
 - **その他 AI運用・品質強化バックログ**:
   - クローズ済み: Issue #95（PR #103）、Issue #75（PR #100）、#93/#98/#97（PR #101）、#88/#83/#89/#79/#55/#56
-  - `dev` マージ済み確認中: Issue #96（PR #104 `dev` マージ済み／自律度KPI 4分類・`METRICS_LOG.md` 再計算・記事02発見者帰属明記／L-23）
+  - クローズ済み（2026-12-06）: Issue #96（PR #104・自律度KPI 4分類／L-23）
   - 残バックログ: Issue #90（`llm-cost-calculator` 再公開基盤＋UI全面再設計）、Issue #59（E2E分割・axe・旧ブランチ整理）
 - **Milestone 4 (`M3: Growth PDCA, EN Expansion & 100 JPY/mo`, 期限 2027-02-20)**: 収益化・英語展開・週次PDCA目標。
 
@@ -68,5 +68,5 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **Issue #94（本番CSP実環境検証）＆ #102（アナリティクスPDCA）の Tier 2 合意反映 ＆ `dev ➔ main` 11ツール統合本番リリース準備**: #94（CSP方針）・#102（計測スタック・EEA/UK扱い・共有頻度）の人間合意が取れ次第、`_headers` 適用 E2E・CSP検証・Consent/運用手順を実装し、Wave 3 完遂後の `dev ➔ main` 本番リリースへ繋げる。
+1. **#94 Phase 1 PR のマージ待ち ➔ Phase 2-A（Pages Functions nonce Strict CSP・`ADR-002` 例外追記）設計・実装**: AdSense 審査（2026-12-05 人間がリクエスト済み・広告スクリプト非読込の meta＋`ads.txt` 方式）の結果を待ちつつ、広告スクリプト有効化前に Phase 2-A を完了させる。GA4 は #102 案A により Phase 2-A＋同意管理（CMP / Consent Mode v2）完了後に標準PVのみで有効化する。
 2. **残バックログ消化（#59 品質衛生・#90 LLM比較ツール再設計）**: E2E分割・axe・旧ブランチ整理（#59）、およびクラウド自動更新PR基盤＋LLMツール再設計（#90）を順次進める。

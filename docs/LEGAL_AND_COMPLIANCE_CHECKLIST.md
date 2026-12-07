@@ -64,3 +64,21 @@ TemotoBox は「入力データを外部送信しない実務ツール」とし�
    - 自動広告（アンカー広告・全画面インタースティシャル等）がツール操作ボタンやスマホ入力欄を覆い誤クリックを誘発する場合は、AdSense 管理画面の「自動広告の除外エリア」機能でツール操作パネルを除外するか、ページ単位の自動広告をオフにして手動配置枠のみへ切り替える。
 4. **入力データ非分離・漏洩ゼロの継続検証**:
    - 本番構成と同じ `PUBLIC_ADSENSE_CLIENT` / `PUBLIC_GA_ID` を有効化したビルドに対し、毎回 `npm run test:e2e:ads` を実行して「広告・解析リクエストが発生する構成でも、ツール入力の機密文字列・カナリア値が外部リクエストおよび `window.dataLayer` に1文字も漏洩しないこと」を機械的に保証する。
+
+---
+
+## 4. 本番 CSP（Content-Security-Policy）の検証と Report-Only 観測手順（#94）
+
+### 4-1. Phase 1（静的 `public/_headers`・2026-12-06 実装）
+- **補強ディレクティブ**: `form-action 'none'`（フォーム送信による外部送信を遮断）・`frame-ancestors 'none'`（他サイトへの埋め込み禁止）・`worker-src 'self' blob:`（PDF.js Worker 保護）・`object-src 'none'`。`'unsafe-eval'` は不採用。退行は `npm run audit:security` が検出する。
+- **GA4 公式ドメイン**: Google 公式「[Use a Content Security Policy](https://developers.google.com/tag-platform/security/guides/csp)」の「Analytics without any Ads features」構成（2026-12-06 確認）に合わせ、`img-src` に `https://www.googletagmanager.com` / `https://*.google-analytics.com`、`connect-src` に `https://www.googletagmanager.com` / `https://*.google-analytics.com` / `https://*.google.com` を許可している。
+- **実適用 E2E**: `tests/e2e/csp-headers.spec.ts` が `public/_headers` の `/*` ブロックを `astro preview` の応答へ実際に付与し、公開全ルート＋PDF.js Worker/Blob ダウンロードで CSP 違反 0 件を証明する（検出器そのものが機能することも陽性対照テストで確認）。
+
+### 4-2. 人間による本番 Report-Only 目視観測手順（GA4 / AdSense スクリプト有効化の前後に実施・所要5分）
+1. Chrome で `https://temotobox.com/` を開き、`F12` ➔ **Console** タブを開く。
+2. トップページ・任意のツールページ2つ（例: `/tools/pdf-redactor/`・`/tools/ai-pii-masker/`）を順に開き、サンプルボタンで一度ツールを動かす。
+3. Console に `Refused to ...` または `[Report Only]` を含む赤/黄色のメッセージが出ていないか確認する。
+4. 出ていた場合は、メッセージ全文（ブロックされた URL とディレクティブ名）をコピーして #94 にコメントする。AI が許可ドメインの追加可否を判断する（入力データの送信先になり得るドメインは追加しない）。
+
+### 4-3. Phase 2-A（AdSense 広告スクリプト有効化の直前に必須）
+- 2026-12-05 決定により、`PUBLIC_ADSENSE_CLIENT` を有効化する前に Cloudflare Pages Functions でリクエスト毎 nonce ＋ `'strict-dynamic'` の Strict CSP へ移行する（Google 公式: [AdSense と CSP](https://support.google.com/adsense/answer/16283098)）。移行初期は `Content-Security-Policy-Report-Only` で上記 4-2 の観測を行ってから強制化する。`ADR-002` にはエッジでのヘッダー・nonce 注入のみを例外として追記し、PII/DB ゼロ方針は維持する。
