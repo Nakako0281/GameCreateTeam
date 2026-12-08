@@ -6,6 +6,12 @@ import { ALL_ROUTES } from './support/site'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 async function assertNoA11yViolations(page: Page, contextLabel: string) {
+  // 色のトランジション途中の中間色を測らないよう、終わりのある動きの完了を待つ
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity)
+  )
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
   const summary = violations.flatMap((v) =>
     v.nodes.map(
