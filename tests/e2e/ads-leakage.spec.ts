@@ -3,7 +3,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { AD_PAGE_CSP, BASELINE_CSP } from '../../scripts/ads-csp.mjs'
-import { AD_FREE_TOOL_SLUGS, isAdEligiblePath } from '../../src/config/ads'
+import { CONFIDENTIAL_TOOL_SLUGS, isAdEligiblePath, isAnalyticsEligiblePath } from '../../src/config/ads'
 import { resolveHeaders } from './support/headers'
 import { ALL_ROUTES } from './support/site'
 
@@ -206,12 +206,20 @@ async function setupAdSandbox(page: Page, overrideHeaders: Record<string, string
   }
 }
 
-test('loads the ad script and the relaxed CSP only on ad-eligible pages', async ({ page }) => {
-  await setupAdSandbox(page)
+test('loads ad/analytics scripts and the relaxed CSP only on eligible pages', async ({ page }) => {
+  const sandbox = await setupAdSandbox(page)
   const adPages: string[] = []
   for (const route of ALL_ROUTES) {
-    const res = await page.goto(route)
+    const before = sandbox.requests.length
+    const res = await page.goto(route, { waitUntil: 'networkidle' })
     const headers = res?.headers() ?? {}
+    const gaScripts = await page.locator('script[src*="googletagmanager.com/gtag/js"]').count()
+    expect(gaScripts, route).toBe(isAnalyticsEligiblePath(route) ? 1 : 0)
+    if (!isAnalyticsEligiblePath(route)) {
+      const external = sandbox.requests.slice(before).filter((r) => r.isExternal)
+      expect(external.map((r) => r.url), `${route} must contact no third party`).toEqual([])
+      expect(await page.evaluate(() => 'dataLayer' in window), route).toBe(false)
+    }
     const adScripts = await page.locator('script[src*="adsbygoogle.js"]').count()
     if (adScripts > 0) adPages.push(route)
     expect(adScripts, route).toBe(isAdEligiblePath(route) ? 1 : 0)
@@ -223,7 +231,7 @@ test('loads the ad script and the relaxed CSP only on ad-eligible pages', async 
       expect(headers['content-security-policy-report-only'], route).toBeUndefined()
     }
   }
-  expect(adPages).toHaveLength(ALL_ROUTES.length - 4 - AD_FREE_TOOL_SLUGS.length)
+  expect(adPages).toHaveLength(ALL_ROUTES.length - 4 - CONFIDENTIAL_TOOL_SLUGS.length)
 })
 
 test('keeps ad pages working when the relaxed CSP is enforced', async ({ page }) => {

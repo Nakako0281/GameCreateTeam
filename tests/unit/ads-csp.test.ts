@@ -8,7 +8,7 @@ import {
   applyAdsCsp,
   resolveAdsCspMode,
 } from '../../scripts/ads-csp.mjs'
-import { AD_FREE_TOOL_SLUGS, isAdEligiblePath } from '../../src/config/ads'
+import { CONFIDENTIAL_TOOL_SLUGS, isAdEligiblePath, isAnalyticsEligiblePath } from '../../src/config/ads'
 import { PUBLISHED_TOOLS } from '../../src/data/tools'
 import { resolveHeaders } from '../e2e/support/headers'
 
@@ -19,21 +19,26 @@ const AD_HTML =
   '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0"></script>'
 
 describe('ad page eligibility (#94 Phase 2)', () => {
-  it('never loads ads on the five confidential tools, legal pages, or unknown pages', () => {
-    expect([...AD_FREE_TOOL_SLUGS].sort()).toEqual([
+  it('never loads ads or analytics on the five confidential tools, nor ads on legal or unknown pages', () => {
+    expect([...CONFIDENTIAL_TOOL_SLUGS].sort()).toEqual([
       'ai-pii-masker',
       'config-sanitizer',
       'offline-qr-password',
       'pdf-redactor',
       'regex-tester-jp',
     ])
-    for (const slug of AD_FREE_TOOL_SLUGS) {
+    for (const slug of CONFIDENTIAL_TOOL_SLUGS) {
       expect(PUBLISHED_TOOLS.some((t) => t.slug === slug), `${slug} must be a real tool`).toBe(true)
       expect(isAdEligiblePath(`/tools/${slug}/`)).toBe(false)
       expect(isAdEligiblePath(`/tools/${slug}`)).toBe(false)
+      expect(isAnalyticsEligiblePath(`/tools/${slug}/`)).toBe(false)
+      expect(isAnalyticsEligiblePath(`/tools/${slug}`)).toBe(false)
     }
     for (const p of ['/about/', '/privacy/', '/terms/', '/contact/', '/404', '/tools/', '/tools/a/b/']) {
       expect(isAdEligiblePath(p), p).toBe(false)
+    }
+    for (const p of ['/', '/about/', '/tools/text-cleaner/']) {
+      expect(isAnalyticsEligiblePath(p), p).toBe(true)
     }
     expect(isAdEligiblePath('/')).toBe(true)
     expect(isAdEligiblePath('/tools/text-cleaner/')).toBe(true)
