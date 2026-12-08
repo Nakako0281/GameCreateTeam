@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css'
+import { isAdEligiblePath, isAnalyticsEligiblePath } from '../config/ads'
 import { LEGAL_LINKS, SITE_CONFIG } from '../config/site'
 import { PUBLISHED_TOOLS } from '../data/tools'
 import { getAppVersionInfo } from '../lib/app-version'
@@ -23,8 +24,8 @@ const {
 const siteOrigin = Astro.site?.href || SITE_CONFIG.defaultUrl
 const canonicalUrl = new URL(canonicalPath ?? Astro.url.pathname, siteOrigin).href
 const ldList = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : []
-const gaId = SITE_CONFIG.gaMeasurementId
-const adsenseClient = SITE_CONFIG.adsenseClientId
+const gaId = isAnalyticsEligiblePath(Astro.url.pathname) ? SITE_CONFIG.gaMeasurementId : ''
+const adsenseClient = isAdEligiblePath(Astro.url.pathname) ? SITE_CONFIG.adsenseClientId : ''
 const shouldNoindex = noindex || SITE_CONFIG.isPreviewNoindex
 const appVersion = getAppVersionInfo()
 ---
@@ -207,7 +208,7 @@ const appVersion = getAppVersionInfo()
           <span
             data-testid="app-version"
             title={appVersion.builtAt ? `Build: ${appVersion.builtAt}` : undefined}
-            class="font-mono text-[11px] text-slate-400"
+            class="font-mono text-[11px] text-slate-500"
           >
             {appVersion.displayLabel}
           </span>

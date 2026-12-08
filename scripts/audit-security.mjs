@@ -127,8 +127,17 @@ if (!fs.existsSync(HEADERS_FILE)) {
     'X-Robots-Tag: noindex',
   ]
   // #94 Phase 1: ゼロ送信補強ディレクティブの退行ガード（実適用検証は tests/e2e/csp-headers.spec.ts）
-  const cspLine =
-    headersContent.split(/\r?\n/).find((l) => l.trim().startsWith('Content-Security-Policy:')) || ''
+  // #94 Phase 2: 広告ページ用の緩和はビルド時に scripts/ads-csp.mjs だけが行う。ソース側の CSP は厳格な1本に限る
+  const cspRules = headersContent
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^(?:!\s*)?Content-Security-Policy(?:-Report-Only)?\b/i.test(l))
+  if (cspRules.length !== 1) {
+    errors.push(
+      `[Headers] public/_headers must contain exactly one Content-Security-Policy rule (found ${cspRules.length})`
+    )
+  }
+  const cspLine = cspRules[0] || ''
   for (const directive of [
     "form-action 'none'",
     "frame-ancestors 'none'",

@@ -18,6 +18,7 @@
     "audit:seo": "node scripts/audit-seo-adsense.mjs",
     "audit:memory": "node scripts/audit-org-memory.mjs",
     "audit:memory:freshness": "node scripts/audit-org-memory.mjs --time-sensitive",
+    "audit:production": "node scripts/audit-production.mjs",
     "audit:ci-parity": "node scripts/audit-ci-parity.mjs",
     "check:all": "npm run audit:ci-parity && npm run typecheck && npm run test && npm run build && npm run audit:security && npm run audit:seo && npm run audit:memory && npm run test:e2e && npm run test:e2e:ads",
     "ops:status": "node scripts/ops_github.mjs status",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.49.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.10.0",

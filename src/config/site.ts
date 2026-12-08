@@ -11,7 +11,7 @@ export const SITE_CONFIG = {
   gaMeasurementId: (import.meta.env.PUBLIC_GA_ID || '').trim(),
   adsenseClientId: (import.meta.env.PUBLIC_ADSENSE_CLIENT || '').trim(),
   // AdSense サイト所有権確認用のパブリッシャーID（公開識別子・秘密情報ではない）。
-  // meta タグと public/ads.txt で使い、広告スクリプト本体は PUBLIC_ADSENSE_CLIENT 設定時のみ読み込む（#94 Phase 2-A 後）。
+  // meta タグと public/ads.txt で使い、広告スクリプト本体は PUBLIC_ADSENSE_CLIENT 設定時のみ、config/ads.ts が許可したページで読み込む（#94 Phase 2）。
   adsenseAccountId: 'ca-pub-4827778511264098',
   isPreviewNoindex:
     (import.meta.env.PUBLIC_NOINDEX || '').trim().toLowerCase() === 'true',

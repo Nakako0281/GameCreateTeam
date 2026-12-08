@@ -28,6 +28,15 @@ export const JS_BUNDLE_BUDGETS = {
   maxTotalStandardJsKb: 900,
 }
 
+/** 公開HTMLに混入した NUL / U+FFFD（どちらもブラウザで文字化け表示になる）を検出する（L-28） */
+export function findCorruptedCharacters(html) {
+  return [...html.matchAll(/[\0\uFFFD]+/g)].map((m) =>
+    html
+      .slice(Math.max(0, m.index - 15), m.index + m[0].length + 15)
+      .replace(/[\0\uFFFD]/g, '<?>')
+  )
+}
+
 export function validateJsBundleBudget(
   distDir,
   budgets = JS_BUNDLE_BUDGETS
@@ -344,6 +353,10 @@ export function runSeoAudit({ root = process.cwd() } = {}) {
     const route =
       rel === 'index.html' ? '/' : `/${rel.replace(/\/index\.html$/, '/')}`
     const html = fs.readFileSync(filePath, 'utf-8')
+
+    for (const context of findCorruptedCharacters(html)) {
+      errors.push(`[Encoding] ${route}: Corrupted character (NUL or U+FFFD) near "${context}"`)
+    }
 
     // Title check
     const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i)

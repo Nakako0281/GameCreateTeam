@@ -4,6 +4,8 @@ import { defineConfig } from 'astro/config'
 import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
 import tailwindcss from '@tailwindcss/vite'
+import { adsCspIntegration } from './scripts/ads-csp.mjs'
+import { stripHtmlNulIntegration } from './scripts/strip-html-nul.mjs'
 
 function readPackageVersion() {
   try {
@@ -48,7 +50,7 @@ export default defineConfig({
   outDir: process.env.ASTRO_OUT_DIR || './dist',
   output: 'static',
   trailingSlash: 'always',
-  integrations: [react(), sitemap()],
+  integrations: [react(), sitemap(), stripHtmlNulIntegration(), adsCspIntegration()],
   vite: {
     plugins: [tailwindcss()],
     define: {

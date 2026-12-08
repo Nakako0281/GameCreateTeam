@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { proxyReexecEnv } from '../../scripts/ops_github.mjs'
 
-describe('proxyReexecEnv (L-28)', () => {
+describe('proxyReexecEnv (L-29)', () => {
   it('returns null when no proxy is configured', () => {
     expect(proxyReexecEnv({ PATH: '/usr/bin' })).toBeNull()
   })

@@ -267,7 +267,7 @@ export default function ConfigSanitizer() {
           <button
             type="button"
             onClick={() => handleLoadSample(selectedSample)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-800"
           >
             <Sparkles className="h-3.5 w-3.5" />
             サンプルを試す

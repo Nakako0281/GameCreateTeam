@@ -63,7 +63,7 @@ TemotoBox は「入力データを外部送信しない実務ツール」とし�
 3. **AdSense 自動広告の除外エリア設定**:
    - 自動広告（アンカー広告・全画面インタースティシャル等）がツール操作ボタンやスマホ入力欄を覆い誤クリックを誘発する場合は、AdSense 管理画面の「自動広告の除外エリア」機能でツール操作パネルを除外するか、ページ単位の自動広告をオフにして手動配置枠のみへ切り替える。
 4. **入力データ非分離・漏洩ゼロの継続検証**:
-   - 本番構成と同じ `PUBLIC_ADSENSE_CLIENT` / `PUBLIC_GA_ID` を有効化したビルドに対し、毎回 `npm run test:e2e:ads` を実行して「広告・解析リクエストが発生する構成でも、ツール入力の機密文字列・カナリア値が外部リクエストおよび `window.dataLayer` に1文字も漏洩しないこと」を機械的に保証する。
+   - 本番構成と同じ `PUBLIC_ADSENSE_CLIENT` / `PUBLIC_GA_ID` を有効化したビルドに対し、毎回 `npm run test:e2e:ads` を実行して「広告・解析リクエストが発生する構成でも、ツール入力の機密文字列・カナリア値が外部リクエストおよび `window.dataLayer` に1文字も漏洩しないこと」を検証する（外部通信を遮断して実行するため、対象は当サイトのコードまで。§4-3 参照）。
 
 ---
 
@@ -76,9 +76,23 @@ TemotoBox は「入力データを外部送信しない実務ツール」とし�
 
 ### 4-2. 人間による本番 Report-Only 目視観測手順（GA4 / AdSense スクリプト有効化の前後に実施・所要5分）
 1. Chrome で `https://temotobox.com/` を開き、`F12` ➔ **Console** タブを開く。
-2. トップページ・任意のツールページ2つ（例: `/tools/pdf-redactor/`・`/tools/ai-pii-masker/`）を順に開き、サンプルボタンで一度ツールを動かす。
+2. トップページ・任意のツールページ2つ（例: 広告なしの `/tools/pdf-redactor/` と、広告ありの `/tools/text-cleaner/`）を順に開き、サンプルボタンで一度ツールを動かす。
 3. Console に `Refused to ...` または `[Report Only]` を含む赤/黄色のメッセージが出ていないか確認する。
 4. 出ていた場合は、メッセージ全文（ブロックされた URL とディレクティブ名）をコピーして #94 にコメントする。AI が許可ドメインの追加可否を判断する（入力データの送信先になり得るドメインは追加しない）。
 
-### 4-3. Phase 2-A（AdSense 広告スクリプト有効化の直前に必須）
-- 2026-12-05 決定により、`PUBLIC_ADSENSE_CLIENT` を有効化する前に Cloudflare Pages Functions でリクエスト毎 nonce ＋ `'strict-dynamic'` の Strict CSP へ移行する（Google 公式: [AdSense と CSP](https://support.google.com/adsense/answer/16283098)）。移行初期は `Content-Security-Policy-Report-Only` で上記 4-2 の観測を行ってから強制化する。`ADR-002` にはエッジでのヘッダー・nonce 注入のみを例外として追記し、PII/DB ゼロ方針は維持する。
+### 4-3. Phase 2（広告ページ限定の CSP 緩和・2026-12-08 決定）
+方式と理由は `ADR-002` §3 を正とする。`PUBLIC_ADSENSE_CLIENT` を設定するまで、本番の CSP は 4-1 のまま変わらない。
+
+**広告を有効にする手順**（AdSense 審査の通過後）
+1. `npm run audit:production` で、想定外の外部スクリプト（Cloudflare Web Analytics など）が0件であることを確認する。広告ページの CSP を緩めると、今は遮断されているスクリプトも動くため（#123）。続けて、同意管理（Google 認定 CMP）の設定を済ませる。あわせて、実際に使う広告配信事業者に合わせて `/privacy/` の外部送信の公表内容を見直す。
+2. AdSense 管理画面で自動広告をオンにし、§3 の操作パネル除外を設定する（サイト側に手動の広告枠はない）。
+3. Cloudflare の**本番**のビルド用変数に `PUBLIC_ADSENSE_CLIENT` を設定して再デプロイする（`ADS_CSP_MODE` は未設定のまま＝`report-only`）。プレビュー環境には設定しない。
+4. 再デプロイ直後に、DevTools の Network タブで次の2点を確認する。
+   - トップの応答に `content-security-policy-report-only` が付いている
+   - 広告なしの5ツール（個人情報マスキング・PDF墨消し・設定ファイル秘匿化・QR／パスワード・正規表現テスター）で、広告（`adsbygoogle.js`）も GA4（`gtag/js`）も読み込まれていない
+5. 4-2 の手順で、トップと広告ありのツールを1〜2日観測し、**広告が実際に表示されたこと**も確認する。自分の広告はクリックしない。
+6. 広告が表示され、`[Report Only]` と `Refused to` のどちらも出ていなければ `ADS_CSP_MODE=enforce` を設定して再デプロイする。違反があれば #94 に貼り、AI が `scripts/ads-csp.mjs` を見直す。
+
+**戻し方**: `PUBLIC_ADSENSE_CLIENT` を削除して再デプロイすると、広告も CSP の緩和も同時に消える。
+
+**自動テストの限界**: `tests/e2e/ads-leakage.spec.ts` は外部通信を遮断して実行する。証明できるのは当サイトのコードが入力を送らないことまでで、実際の広告コードの動作は手順5で確認する。

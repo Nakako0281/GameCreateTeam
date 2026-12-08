@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { auditProduction } from './audit-production.mjs'
 
 export const OWNER = 'Nakako0281'
 export const REPO = 'GameCreateTeam'
@@ -205,6 +206,42 @@ function bestEffortFetchOriginMainDev() {
   } catch {
     // オフライン・タイムアウト時は非致命で続行
   }
+}
+
+/**
+ * 作業フォルダに別セッションの作業中らしき未コミット変更があるかを判定する（L-31）。
+ * 日次・週次の定期タスクは同じフォルダで起動するため、気づかずにブランチを切り替えると作業を壊す。
+ */
+export function evaluateLocalWorkspace({ branch = '', porcelain = '' } = {}) {
+  const count = String(porcelain)
+    .split(/\r?\n/)
+    .filter((line) => line.trim()).length
+  return {
+    branch,
+    uncommitted_files: count,
+    warning:
+      count > 0
+        ? `未コミット変更が ${count} 件あります。自分の変更でなければ別セッションの作業中とみなし、checkout / stash / reset をせず、git worktree add で origin/dev から隔離した作業フォルダを使ってください。`
+        : null,
+  }
+}
+
+function readLocalWorkspace() {
+  const git = (args) =>
+    spawnSync('git', args, { encoding: 'utf-8', timeout: 5000 })
+  const status = git(['status', '--porcelain'])
+  if (status.status !== 0) {
+    return {
+      branch: '',
+      uncommitted_files: null,
+      warning:
+        'git status を取得できず、作業フォルダの状態を確認できません。',
+    }
+  }
+  return evaluateLocalWorkspace({
+    branch: (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout || '').trim(),
+    porcelain: status.stdout,
+  })
 }
 
 export function validateIssueGovernanceLabels(
@@ -1300,16 +1337,24 @@ async function main() {
         Date.now() - 7 * 24 * 60 * 60 * 1000
       ).toISOString()
 
-      const [milestones, openRaw, closedHumanRaw, pulls, compareRes] =
-        await Promise.all([
-          githubRequest('/milestones?state=open&per_page=20'),
-          githubRequest('/issues?state=open&per_page=100'),
-          githubRequest(
-            `/issues?state=closed&labels=owner:human&since=${encodeURIComponent(sevenDaysAgoIso)}&per_page=30`
-          ),
-          githubRequest('/pulls?state=open&per_page=20'),
-          githubRequest('/compare/dev...main').catch(() => null),
-        ])
+      const [
+        milestones,
+        openRaw,
+        closedHumanRaw,
+        pulls,
+        compareRes,
+        productionHealth,
+      ] = await Promise.all([
+        githubRequest('/milestones?state=open&per_page=20'),
+        githubRequest('/issues?state=open&per_page=100'),
+        githubRequest(
+          `/issues?state=closed&labels=owner:human&since=${encodeURIComponent(sevenDaysAgoIso)}&per_page=30`
+        ),
+        githubRequest('/pulls?state=open&per_page=20'),
+        githubRequest('/compare/dev...main').catch(() => null),
+        auditProduction(),
+      ])
+      const localWorkspace = readLocalWorkspace()
 
       const branchSync = evaluateBranchSync(compareRes)
       const nowMs = Date.now()
@@ -1372,7 +1417,11 @@ async function main() {
               external_open_prs: externalPrs.length,
               main_ahead_of_dev: branchSync.main_ahead_by,
               branch_sync_alert: branchSync.needs_escalation,
+              production_health: productionHealth.status,
+              uncommitted_local_files: localWorkspace.uncommitted_files,
             },
+            local_workspace: localWorkspace,
+            production_health: productionHealth,
             branch_sync: branchSync,
             ...(hasExternal
               ? {
@@ -1947,7 +1996,7 @@ function isDirectExecution() {
 /**
  * クラウド実行環境（Claude Code on the web 等）では GitHub API への通信が
  * HTTPS_PROXY 経由でのみ認証付きで通る。Node 22 の fetch は既定でプロキシ環境変数を
- * 読まないため、直結して 401 になる（L-28）。プロキシ設定がある場合のみ
+ * 読まないため、直結して 401 になる（L-29）。プロキシ設定がある場合のみ
  * NODE_USE_ENV_PROXY=1 を付けて自分自身を1回だけ再実行する。
  */
 export function proxyReexecEnv(env = process.env) {
