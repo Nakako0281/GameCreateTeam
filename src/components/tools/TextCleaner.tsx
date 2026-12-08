@@ -170,7 +170,7 @@ export default function TextCleaner() {
                 onClick={() => selectPreset(p.id)}
                 className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                    ? 'border-sky-700 bg-sky-700 text-white shadow-xs'
                     : options.preset === p.id && isCustomModified
                       ? 'border-sky-400 bg-sky-50 text-sky-900'
                       : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-sky-50'
@@ -347,7 +347,7 @@ export default function TextCleaner() {
               className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 font-mono text-slate-800 shadow-2xs"
             >
               <span className="font-semibold text-rose-700">{item.beforeLabel}</span>
-              <span className="text-slate-400">&rarr;</span>
+              <span className="text-slate-500">&rarr;</span>
               <span className="font-semibold text-emerald-700">{item.afterLabel}</span>
               {item.count > 1 && (
                 <span className="text-[10px] text-slate-500">&times;{item.count}</span>

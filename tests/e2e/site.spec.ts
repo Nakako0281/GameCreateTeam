@@ -1,48 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-
-const ALL_ROUTES = [
-  '/',
-  '/about/',
-  '/privacy/',
-  '/terms/',
-  '/contact/',
-  '/tools/ai-pii-masker/',
-  '/tools/csv-encoding-fixer/',
-  '/tools/image-exif-cleaner/',
-  '/tools/pdf-redactor/',
-  '/tools/pdf-organizer/',
-  '/tools/ai-markdown-formatter/',
-  '/tools/config-sanitizer/',
-  '/tools/text-cleaner/',
-  '/tools/offline-qr-password/',
-  '/tools/jp-business-days/',
-  '/tools/regex-tester-jp/',
-]
-
-function trackRuntimeAndNetwork(page: Page) {
-  const consoleErrors: string[] = []
-  const pageErrors: string[] = []
-  const externalRequests: string[] = []
-
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      consoleErrors.push(msg.text())
-    }
-  })
-  page.on('pageerror', (err) => {
-    pageErrors.push(err.message)
-  })
-  page.on('request', (req) => {
-    const url = req.url()
-    if (url.startsWith('data:') || url.startsWith('blob:')) return
-    const parsed = new URL(url)
-    if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
-      externalRequests.push(url)
-    }
-  })
-
-  return { consoleErrors, pageErrors, externalRequests }
-}
+import { ALL_ROUTES, trackRuntimeAndNetwork } from './support/site'
 
 async function assertNoLayoutViolations(page: Page, contextLabel: string) {
   const violations = await page.evaluate((ctx) => {
@@ -285,13 +242,12 @@ for (const vp of [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'mobile', width: 390, height: 844 },
 ]) {
-  test(`renders all pages cleanly without errors, horizontal overflow, or mid-word heading splits (${vp.name})`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: vp.width, height: vp.height })
-    const tracker = trackRuntimeAndNetwork(page)
-
-    for (const route of ALL_ROUTES) {
+  for (const route of ALL_ROUTES) {
+    test(`renders ${route} cleanly without errors, horizontal overflow, or mid-word heading splits (${vp.name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      const tracker = trackRuntimeAndNetwork(page)
       await page.goto(route, { waitUntil: 'networkidle' })
       const h1Count = await page.locator('h1').count()
       expect(h1Count).toBe(1)
@@ -378,8 +334,16 @@ for (const vp of [
         })
       })
       await assertNoLayoutViolations(page, `${route} (${vp.name}, details-open)`)
-    }
 
+      expect(tracker.consoleErrors).toEqual([])
+      expect(tracker.pageErrors).toEqual([])
+      expect(tracker.externalRequests).toEqual([])
+    })
+  }
+
+  test(`links /contact/ to the user feedback template (${vp.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: vp.width, height: vp.height })
+    const tracker = trackRuntimeAndNetwork(page)
     // Issue #41: /contact/ の主要導線がユーザー用フィードバックテンプレート専用であることを検証
     await page.goto('/contact/', { waitUntil: 'networkidle' })
     const feedbackCta = page.getByRole('link', { name: /不具合報告フォームを開く/ })
@@ -463,14 +427,45 @@ for (const vp of [
   })
 }
 
-test('proves zero external transmission across interactive execution of all 11 published tools', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
-  const tracker = trackRuntimeAndNetwork(page)
+const interactiveToolRoutes: string[] = []
 
-  // 1. AI PII Masker
-  await page.goto('/tools/ai-pii-masker/', { waitUntil: 'networkidle' })
+/**
+ * 1ツール1テストで実操作を検証する。どのツールでも共通して
+ * 「外部送信0件・実行時エラー0件・ブラウザ保存0件・URLへの入力混入なし」を必ず確認する。
+ */
+function testToolInteraction(
+  route: string,
+  run: (page: Page) => Promise<void>
+) {
+  interactiveToolRoutes.push(route)
+  test(`proves zero external transmission during interactive use of ${route}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const tracker = trackRuntimeAndNetwork(page)
+    await page.goto(route, { waitUntil: 'networkidle' })
+
+    await run(page)
+
+    const storageState = await page.evaluate(() => ({
+      localLen: window.localStorage.length,
+      sessionLen: window.sessionStorage.length,
+      search: window.location.search,
+      hash: window.location.hash,
+    }))
+    expect(storageState).toEqual({
+      localLen: 0,
+      sessionLen: 0,
+      search: '',
+      hash: '',
+    })
+    expect(tracker.consoleErrors).toEqual([])
+    expect(tracker.pageErrors).toEqual([])
+    expect(tracker.externalRequests).toEqual([])
+  })
+}
+
+testToolInteraction('/tools/ai-pii-masker/', async (page) => {
   const manualReviewNotice = page.getByTestId('pii-manual-review-notice')
   await expect(manualReviewNotice).toBeVisible()
   await expect(manualReviewNotice).toContainText('自動検出には漏れの可能性があります')
@@ -513,25 +508,25 @@ test('proves zero external transmission across interactive execution of all 11 p
   await page.getByRole('button', { name: '「新サーバー」を削除' }).click()
   await expect(page.getByTestId('custom-term-chip')).toHaveCount(0)
   expect(await page.locator('#pii-masked-textarea').inputValue()).toContain('新サーバー')
+})
 
-  // 2. CSV Encoding Fixer
-  await page.goto('/tools/csv-encoding-fixer/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/csv-encoding-fixer/', async (page) => {
   await page.getByRole('button', { name: 'Shift-JIS サンプルCSVを試す' }).click()
   await expect(page.getByTestId('csv-detected-encoding')).toContainText('SJIS')
   await expect(page.getByText('佐藤 花子')).toBeVisible()
   await page.getByLabel('氏名の扱い').selectOption('mask')
   await expect(page.getByRole('cell', { name: '***' }).first()).toBeVisible()
+})
 
-  // 4. Image EXIF Cleaner
-  await page.goto('/tools/image-exif-cleaner/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/image-exif-cleaner/', async (page) => {
   await page.getByRole('button', { name: 'GPS/EXIF入りサンプル画像で検証' }).click()
   const card = page.getByTestId('cleaned-image-card').first()
   await expect(card).toBeVisible()
   await expect(card).toContainText('GPS位置情報IFD (0x8825)')
   await expect(card).toContainText('削除後再検査: 検出 0 件 (安全)')
+})
 
-  // 5. AI Markdown Formatter
-  await page.goto('/tools/ai-markdown-formatter/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/ai-markdown-formatter/', async (page) => {
   await page.getByRole('button', { name: 'サンプルを試す' }).click()
   const wordPreview = page.getByTestId('md-word-preview')
   await expect(wordPreview).toContainText('四半期業務改善レポート案')
@@ -567,9 +562,9 @@ test('proves zero external transmission across interactive execution of all 11 p
   expect(plainVal).toContain('■ 四半期業務改善レポート案')
   expect(plainVal).toContain('status=**ok**')
   expect(plainVal).not.toContain('**高い効果**')
+})
 
-  // 6. Config Sanitizer
-  await page.goto('/tools/config-sanitizer/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/config-sanitizer/', async (page) => {
   await page.getByRole('button', { name: 'サンプルを試す' }).click()
   const sanitizerOut = page.locator('#config-sanitized-output')
   const envSanitized = await sanitizerOut.inputValue()
@@ -612,9 +607,9 @@ test('proves zero external transmission across interactive execution of all 11 p
   expect(yamlSanitized).not.toContain('---\n---')
   expect(yamlSanitized).not.toContain('YXBpX2tleT1kZW1vX3NlY3JldF92YWx1ZV8yMDI2Cg==')
   expect(yamlSanitized).not.toContain('c2FtcGxlX2s4c190b2tlbl8yMDI2')
+})
 
-  // 7. PDF Redactor
-  await page.goto('/tools/pdf-redactor/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/pdf-redactor/', async (page) => {
   await page.getByRole('button', { name: 'サンプル機密PDFを試す' }).click()
   await expect(page.getByTestId('pdf-before-summary')).toBeVisible()
   const beforeCharsText = await page.getByTestId('pdf-before-text-chars').textContent()
@@ -634,9 +629,9 @@ test('proves zero external transmission across interactive execution of all 11 p
     .getByTestId('download-redacted-pdf')
     .getAttribute('href')
   expect(downloadHref).toMatch(/^blob:/)
+})
 
-  // 8. PDF Organizer
-  await page.goto('/tools/pdf-organizer/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/pdf-organizer/', async (page) => {
   await page.getByTestId('load-sample-pdfs-btn').click()
   await expect(page.getByTestId('organizer-before-summary')).toBeVisible()
   await expect(page.getByTestId('organizer-before-risk-count')).toContainText('件検出')
@@ -664,9 +659,9 @@ test('proves zero external transmission across interactive execution of all 11 p
     .getAttribute('href')
   expect(zipHref).toMatch(/^blob:/)
   expect(await page.getByTestId('download-organized-pdf').count()).toBe(2)
+})
 
-  // 8. Text Cleaner (Issue #89 / L-20)
-  await page.goto('/tools/text-cleaner/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/text-cleaner/', async (page) => {
   await page.getByRole('button', { name: 'サンプル文を試す' }).click()
   const xrayPanel = page.getByTestId('cleaner-xray-panel')
   await expect(xrayPanel).toBeVisible()
@@ -700,9 +695,9 @@ test('proves zero external transmission across interactive execution of all 11 p
 
   await page.getByLabel(/人名・旧字異体字も新字体へ変換/).check()
   expect(await cleanerOut.inputValue()).toContain('高橋様')
+})
 
-  // 10. Offline QR & Password Studio
-  await page.goto('/tools/offline-qr-password/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/offline-qr-password/', async (page) => {
   await page.getByRole('button', { name: 'サンプルを試す' }).click()
   await expect(page.getByTestId('qr-preview-svg')).toBeVisible()
   await expect(page.getByTestId('wifi-pw-mini-strength')).toContainText('強度:')
@@ -737,9 +732,9 @@ test('proves zero external transmission across interactive execution of all 11 p
   )
   await page.getByTestId('apply-pw-to-wifi-btn').click()
   await expect(page.locator('#wifi-password-input')).toHaveValue(generatedPw)
+})
 
-  // 11. Japanese Business Days & Wareki Simulator
-  await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/jp-business-days/', async (page) => {
   await expect(page.getByTestId('offset-result-card')).toBeVisible()
   await expect(page.getByTestId('monthly-visual-calendar')).toBeVisible()
 
@@ -774,9 +769,9 @@ test('proves zero external transmission across interactive execution of all 11 p
 
   await page.locator('#payment-tx-date').fill('2028-08-15')
   await expect(page.getByTestId('estimated-equinox-badge')).toBeVisible()
+})
 
-  // 12. Regex Tester JP (Wave 3 Final Tool / Issue #34)
-  await page.goto('/tools/regex-tester-jp/', { waitUntil: 'networkidle' })
+testToolInteraction('/tools/regex-tester-jp/', async (page) => {
   await expect(page.getByTestId('regex-match-count-badge')).toContainText(
     '2 件一致'
   )
@@ -805,24 +800,11 @@ test('proves zero external transmission across interactive execution of all 11 p
   await page.getByTestId('regex-pattern-input').fill('(a+)+$')
   await page.getByTestId('regex-test-text').fill('aaaa')
   await expect(page.getByTestId('regex-warnings-list')).toContainText('ReDoS')
+})
 
-  const storageState = await page.evaluate(() => ({
-    localLen: window.localStorage.length,
-    sessionLen: window.sessionStorage.length,
-    search: window.location.search,
-    hash: window.location.hash,
-  }))
-  expect(storageState).toEqual({
-    localLen: 0,
-    sessionLen: 0,
-    search: '',
-    hash: '',
-  })
-
-  // 全ツール実操作中、外部送信が0件であることを確認
-  expect(tracker.consoleErrors).toEqual([])
-  expect(tracker.pageErrors).toEqual([])
-  expect(tracker.externalRequests).toEqual([])
+test('covers every published tool route with an interactive zero-transmission test', () => {
+  const publishedToolRoutes = ALL_ROUTES.filter((r) => r.startsWith('/tools/'))
+  expect([...interactiveToolRoutes].sort()).toEqual([...publishedToolRoutes].sort())
 })
 
 test('migrates legacy comma-separated custom terms in localStorage into chips and cleans up on opt-out', async ({

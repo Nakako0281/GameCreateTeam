@@ -872,7 +872,7 @@ export default function PdfRedactor() {
                         <span
                           className={`rounded-full px-1.5 py-0.2 text-[10px] ${
                             currentPage === p
-                              ? 'bg-sky-500 text-white'
+                              ? 'bg-sky-700 text-white'
                               : 'bg-slate-200 text-slate-800'
                           }`}
                         >
