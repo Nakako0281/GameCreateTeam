@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { ALL_ROUTES } from './support/site'
 
 /**
  * #94 Phase 1: public/_headers の本番 CSP を astro preview 上で実際に適用して検証する。
@@ -12,25 +13,6 @@ import { expect, test, type Page } from '@playwright/test'
  */
 
 const HEADERS_FILE = path.join(process.cwd(), 'public', '_headers')
-
-const ALL_ROUTES = [
-  '/',
-  '/about/',
-  '/privacy/',
-  '/terms/',
-  '/contact/',
-  '/tools/ai-pii-masker/',
-  '/tools/csv-encoding-fixer/',
-  '/tools/image-exif-cleaner/',
-  '/tools/pdf-redactor/',
-  '/tools/pdf-organizer/',
-  '/tools/ai-markdown-formatter/',
-  '/tools/config-sanitizer/',
-  '/tools/text-cleaner/',
-  '/tools/offline-qr-password/',
-  '/tools/jp-business-days/',
-  '/tools/regex-tester-jp/',
-]
 
 /** `_headers` の最初の `/*` ブロックを { name: value } として取り出す */
 function parseGlobalHeaders(content: string): Record<string, string> {

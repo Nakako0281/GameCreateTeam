@@ -167,7 +167,7 @@ function ThumbnailCanvasPreview({
         className="flex h-36 w-full items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-2"
       >
         <div
-          className={`flex flex-col items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-400 shadow-2xs ${
+          className={`flex flex-col items-center justify-center rounded border border-slate-200 bg-slate-50 text-slate-600 shadow-2xs ${
             isLandscape ? 'h-20 w-28' : 'h-28 w-20'
           }`}
         >
@@ -190,7 +190,7 @@ function ThumbnailCanvasPreview({
           className="max-h-full max-w-full rounded border border-slate-200 bg-white object-contain shadow-2xs"
         />
       ) : (
-        <div className="flex flex-col items-center gap-1 text-xs text-slate-400">
+        <div className="flex flex-col items-center gap-1 text-xs text-slate-600">
           <Files className="h-5 w-5 animate-pulse" aria-hidden="true" />
           <span>読込中...</span>
         </div>
@@ -545,6 +545,7 @@ export default function PdfOrganizer() {
         <input
           ref={fileInputRef}
           data-testid="organizer-file-input"
+          aria-label="PDFファイルを選択"
           type="file"
           accept=".pdf,application/pdf"
           multiple

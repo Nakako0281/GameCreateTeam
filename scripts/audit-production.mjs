@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 export const PRODUCTION_ORIGIN = 'https://temotobox.com'
 // public/ads.txt と同じ公開識別子（秘密情報ではない）
 const ADSENSE_SELLER_RE = /^google\.com,\s*pub-4827778511264098,\s*DIRECT/m
+// 有効化したときに読み込む予定の外部スクリプト（AdSense / GA4）。これ以外は Cloudflare 側の自動差し込み等とみなす（L-32）
+const EXPECTED_SCRIPT_HOSTS = new Set(['pagead2.googlesyndication.com', 'www.googletagmanager.com'])
 const MAX_SITEMAPS = 5
 const MAX_SITEMAP_URLS = 200
 const SAFE_PATH_RE =
@@ -58,6 +60,20 @@ function readAttr(tag, attr) {
   return tag?.match(new RegExp(`\\b${attr}=["']([^"']*)["']`, 'i'))?.[1] ?? null
 }
 
+/** 想定外の外部ホストから読み込まれるスクリプトの件数（URL は応答由来なので返さない） */
+function countUnexpectedScripts(html, pageUrl) {
+  const tags = String(html).match(/<script\b[^>]*>/gi) || []
+  return tags.filter((tag) => {
+    const src = readAttr(tag, 'src')
+    if (!src) return false
+    const resolved = URL.canParse(src, pageUrl) ? new URL(src, pageUrl) : null
+    return (
+      !resolved ||
+      (resolved.origin !== new URL(pageUrl).origin && !EXPECTED_SCRIPT_HOSTS.has(resolved.hostname))
+    )
+  }).length
+}
+
 /** sitemap 掲載ページ1件を検査し、問題文の配列を返す */
 export function inspectIndexablePage({ url, status, xRobotsTag = '', html = '' }) {
   if (status !== 200) {
@@ -80,6 +96,12 @@ export function inspectIndexablePage({ url, status, xRobotsTag = '', html = '' }
   }
   if (/[\u0000�]/.test(html)) {
     problems.push(`${url}: 文字化け（NUL または U+FFFD）が混入している`)
+  }
+  const unexpectedScripts = countUnexpectedScripts(html, url)
+  if (unexpectedScripts > 0) {
+    problems.push(
+      `${url}: 想定外の外部スクリプトが ${unexpectedScripts} 件ある。Cloudflare の Web Analytics 自動差し込みが Disable か確認`
+    )
   }
   return problems
 }
@@ -105,6 +127,8 @@ export async function auditProduction({
     try {
       const res = await fetchImpl(url, {
         redirect: 'manual',
+        // Cloudflare はブラウザ相当の Accept にだけスクリプトを差し込む（L-32）
+        headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
         signal: AbortSignal.timeout(timeoutMs),
       })
       return {

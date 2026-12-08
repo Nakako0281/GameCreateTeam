@@ -367,7 +367,7 @@ export default function AiMarkdownFormatter() {
           <button
             type="button"
             onClick={handleLoadSample}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-800"
           >
             <Sparkles className="h-3.5 w-3.5" />
             サンプルを試す
@@ -476,7 +476,7 @@ export default function AiMarkdownFormatter() {
                 {hasContent ? (
                   renderBlocks(result.blocks)
                 ) : (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-600">
                     左側にMarkdownを貼り付けると、表の罫線や太字を含む貼り付けイメージがここに表示されます。
                   </p>
                 )}

@@ -95,6 +95,18 @@ describe('production health audit (L-30)', () => {
       { [`${O}/about/`]: { body: page(`${O}/about/`) + 'リ\u0000アル' } },
     ],
     [
+      'a third-party script injected by the CDN (L-32)',
+      'Web Analytics',
+      {
+        [`${O}/about/`]: {
+          body: page(
+            `${O}/about/`,
+            '<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v1"></script>'
+          ),
+        },
+      },
+    ],
+    [
       'googlebot noindex',
       'noindex',
       {
@@ -142,6 +154,32 @@ describe('production health audit (L-30)', () => {
     ).toBe(false)
     expect(blocksAllCrawlers('User-agent: BadBot\nUser-agent: *\nDisallow: /')).toBe(true)
     expect(blocksAllCrawlers('User-agent: *\nDisallow: /* # all')).toBe(true)
+  })
+
+  it('accepts own scripts and the planned AdSense / GA4 scripts', async () => {
+    const { result } = await run({
+      [`${O}/about/`]: {
+        body: page(
+          `${O}/about/`,
+          '<script type="module" src="/_astro/a.js"></script>' +
+            '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>' +
+            '<script async src="https://www.googletagmanager.com/gtag/js?id=G-X"></script>'
+        ),
+      },
+    })
+    expect(result.status).toBe('ok')
+  })
+
+  it('requests pages like a browser so CDN injections are visible (L-32)', async () => {
+    const accepts: string[] = []
+    await auditProduction({
+      fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+        accepts.push(new Headers(init?.headers).get('accept') ?? '')
+        return new Response('')
+      }) as typeof fetch,
+    })
+    expect(accepts.length).toBeGreaterThan(0)
+    expect(accepts.every((a) => a.startsWith('text/html'))).toBe(true)
   })
 
   it('does not mistake max-image-preview:none for noindex', async () => {

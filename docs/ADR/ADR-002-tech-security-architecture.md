@@ -39,3 +39,17 @@
    - `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`、`Strict-Transport-Security`、および最小ドメインのみ許可した `Content-Security-Policy` を設定。
 4. **サードパーティスクリプトの環境変数分離**:
    - GA4（`PUBLIC_GA_ID`）と AdSense（`PUBLIC_ADSENSE_CLIENT`）は環境変数が設定された本番ビルドでのみ挿入し、未設定時・審査前のローカル/プレビュー環境では一切ロードしない。
+
+---
+
+## 3. 追記（2026-12-08）: 広告ページの CSP と実際の配信構成（#94 Phase 2）
+
+- **配信構成の訂正**: 本番は Cloudflare Pages ではなく、Cloudflare **Workers の静的アセット配信**（`wrangler.jsonc` の `assets`）で動いている。`_headers` は使えるが、Pages Functions（`functions/`）は自動では動かない。
+- **決定**: 2026-12-05 の案2-A（Pages Functions で nonce を付与）を取り下げ、静的配信のまま**広告を載せるページだけ CSP を緩める**（人間承認 2026-12-08・`03`/`05` 監査済み）。§2-1「サーバーサイド処理ゼロ」は変更しない。
+- **理由**: AdSense はドメイン許可リスト方式をサポートせず、推奨より厳しい CSP は壊れ得る（[公式](https://support.google.com/adsense/answer/16283098)）。公式が明示的にサポートするのは nonce 方式だけで、本方式は同ページの「より緩いポリシーも選べる」に基づく。Worker で nonce を付ける方式は、無料枠（1日10万リクエスト）を超えるとページがエラーになる（[公式](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)）。
+- **受け入れるリスク**: 広告ページでは、不正なスクリプトが混入した場合の防御が弱くなる。また、広告コードは同じページの入力欄と、同一サイトの `localStorage` を技術的には読める。CSP では防げない。
+- **仕組み**:
+  - `src/config/ads.ts`: 広告を載せるのはトップと一般ツールのみ。個人情報マスキング・PDF墨消し・設定ファイル秘匿化・QR／パスワード・正規表現テスターの5ツールには、広告もアクセス解析（GA4）も読み込まない。法務ページは広告だけ読み込まない。
+  - `scripts/ads-csp.mjs`: ビルド後のHTMLに広告スクリプトがあるページだけ、`dist/_headers` に上書きルールを追記する。Workers はルールを記載順ではなくパスの並び順で適用するため、本番ホスト名付きのルールにして必ず共通ルールの後に効かせる。`PUBLIC_ADSENSE_CLIENT` が未設定なら何も変わらない。
+  - `ADS_CSP_MODE`: 既定の `report-only` では、広告ページで強制されるのは `object-src` など5項目だけになり、スクリプトや通信先の制限は一時的に外れる（違反は閲覧者の Console に出るだけで、収集はしない）。`enforce` より保護が弱いため、実広告での観測は1〜2日で終えて `enforce` へ切り替える。
+- **再検討の条件**: 利用者の入力をHTMLとして描画する機能を追加する場合は、Worker で nonce を付ける方式を再検討する。

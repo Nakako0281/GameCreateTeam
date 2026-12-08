@@ -4,10 +4,37 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   JS_BUNDLE_BUDGETS,
+  findCorruptedCharacters,
   findUnqualifiedZeroSendClaims,
   validateJsBundleBudget,
   validateRobotsAndCanonical,
 } from '../../scripts/audit-seo-adsense.mjs'
+import { stripHtmlNul } from '../../scripts/strip-html-nul.mjs'
+
+describe('corrupted characters in built HTML (L-28)', () => {
+  it('flags NUL and U+FFFD with surrounding context, and passes clean Japanese', () => {
+    expect(findCorruptedCharacters('ここにリ\0アルタイム出力')).toEqual(['ここにリ<?>アルタイム出力'])
+    expect(findCorruptedCharacters('診\0\0断データ')).toHaveLength(1)
+    expect(findCorruptedCharacters('リ\uFFFDアル')).toHaveLength(1)
+    expect(findCorruptedCharacters('ここにリアルタイム出力されます')).toEqual([])
+  })
+
+  it('restores the original text by stripping NUL from nested HTML files only', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-nul-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'tools', 'x'), { recursive: true })
+      const html = path.join(dir, 'tools', 'x', 'index.html')
+      const bin = path.join(dir, 'asset.bin')
+      fs.writeFileSync(html, '生成・診\0\0断データ')
+      fs.writeFileSync(bin, 'a\0b')
+      expect(stripHtmlNul(dir)).toBe(1)
+      expect(fs.readFileSync(html, 'utf-8')).toBe('生成・診断データ')
+      expect(fs.readFileSync(bin, 'utf-8')).toBe('a\0b')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('audit-seo-adsense zero-send claim accuracy (Issue #53 / L-14)', () => {
   it('flags unconditional one-byte or unqualified zero-transmission claims', () => {
