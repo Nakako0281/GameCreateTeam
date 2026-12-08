@@ -11,7 +11,7 @@
 - **本番URL**: **`https://temotobox.com/`**（2026-11-30 に Cloudflare Registrar 購入・PR #92 本番マージ＆HTTP 200 OK / HSTS / CSP 疎通確認済み）
 - **AdSense状態**: サイト接続準備中（2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は審査通過後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3 の手順で有効化）
 - **AI実行環境**: **Claude Code**（2026-12-05 に Gemini / Antigravity から全面移行・`ADR-006`）。入口は `CLAUDE.md`、細則 `.claude/rules/OPERATIONS.md`、メンバー `.claude/agents/`、スキル `.claude/skills/`、ハーネス `.claude/settings.json`。旧設定はタグ `archive/gemini-antigravity-v1` で保全。AI の定期実行は 2026-12-05 に Claude デスクトップアプリの定期タスクへ再登録済み（`autogrowth-daily-ops` 毎日 9:00 / `autogrowth-weekly-retro` 毎週月曜 10:00、Auto モード）
-- **本番の状態（2026-12-08 リリース後に実測）**: PR #122 で `main` へリリース済み（本番コミット 8c5b323）。全16ページで表示・CSP・canonical が正常、文字化け0件、`http://` は `https://` へ301転送。残る検出は1種類: Cloudflare Web Analytics の自動差し込み（CSP が遮断中で送信0件。#123・人間の設定待ち。**広告の有効化より前に必須**）。本番監査は `npm run audit:production` で行い、`ops:status` の `production_health` に表示する（L-30・L-32）。別の作業フォルダでもローカルガードが働くよう修正済み（#119・案A）。対象を特定できない `git commit` / `push` は人間確認になるので、フォルダは変数ではなく実際のパスで書く。来週の最優先3件は `docs/METRICS_LOG.md` の Week 4 を参照
+- **本番の状態（2026-12-08 リリース後に実測）**: PR #122 で `main` へリリース済み（本番コミット 8c5b323）。全16ページで表示・CSP・canonical が正常、文字化け0件、`http://` は `https://` へ301転送。Cloudflare Web Analytics の自動差し込みは人間の設定で停止済み（#123 完了）。本番監査の検出は0件、実ブラウザでも外部通信0件。本番監査は `npm run audit:production` で行い、`ops:status` の `production_health` に表示する（L-30・L-32）。別の作業フォルダでもローカルガードが働くよう修正済み（#119・案A）。対象を特定できない `git commit` / `push` は人間確認になるので、フォルダは変数ではなく実際のパスで書く。来週の最優先3件は `docs/METRICS_LOG.md` の Week 4 を参照
 - **GA4 / GSC接続**: GSC 登録済み（2026-12-05 人間）。GA4 は #102 決定（案A）により #94 の CSP 対応＋同意管理（CMP / Consent Mode v2）が揃うまで保留。人間のデータ共有は毎週土曜・3分
 
 ---
@@ -71,8 +71,8 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **#123（Web Analytics の停止）の完了確認**: 人間が閉じたら `npm run audit:production` で差し込みが消えたことを確認する。
+1. **#125（AI担当Issueに付いた人間の回答の見落とし防止）**: `ops:status` は AI 担当の `status:ready` Issue に付いた新しいコメントを表示しない。直るまでは、オープン中の Issue のコメントを `get-issue` で確認する。
 2. **#94 Phase 2（案C）を審査通過後に有効化**（実装は PR #121 で本番反映済み・広告と GA4 は無効のまま）: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。機密性の高い5ツールには広告も GA4 も載せない（2026-12-08 決定）ため、その閲覧状況は GSC で見る。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。
-3. **#115（Search Console「代替ページ（適切な canonical タグあり）」通知）**: 有力な原因だった `http://` の未転送は、2026-12-08 に人間の設定で解消（実測済み）。対象URLの共有（#118）を待って原因を確定する。
-4. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。
+3. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。
+- **完了（2026-12-08）**: #115・#118（Search Console「代替ページ」通知）の原因は `http://` の未転送と確定し、人間の設定で解消。#119（別の作業フォルダでのローカルガード）は PR #124 で、#123（Web Analytics の停止）は人間の設定で完了。
 - **運用上の注意（2026-12-08）**: 12/7 の定期実行は PC がモダンスタンバイに入るたびに中断し、E2E が約12時間止まって見えた（起きている間は正常終了）。E2E が極端に長いときは、まずスリープ履歴（Kernel-Power 506/507）を確認する。
