@@ -19,8 +19,14 @@ const AD_HTML =
   '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0"></script>'
 
 describe('ad page eligibility (#94 Phase 2)', () => {
-  it('never loads ads on the three confidential tools, legal pages, or unknown pages', () => {
-    expect([...AD_FREE_TOOL_SLUGS].sort()).toEqual(['ai-pii-masker', 'config-sanitizer', 'pdf-redactor'])
+  it('never loads ads on the five confidential tools, legal pages, or unknown pages', () => {
+    expect([...AD_FREE_TOOL_SLUGS].sort()).toEqual([
+      'ai-pii-masker',
+      'config-sanitizer',
+      'offline-qr-password',
+      'pdf-redactor',
+      'regex-tester-jp',
+    ])
     for (const slug of AD_FREE_TOOL_SLUGS) {
       expect(PUBLISHED_TOOLS.some((t) => t.slug === slug), `${slug} must be a real tool`).toBe(true)
       expect(isAdEligiblePath(`/tools/${slug}/`)).toBe(false)

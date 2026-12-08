@@ -57,7 +57,7 @@
   - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (**2026-12-06 `status:done` クローズ完了**：4ツールすべて `dev` マージ＆PR #110 で `main` リリース済み)
 - **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / `https://temotobox.com/` 本番公開完了・12月上旬〜中旬申請予定)**:
   - クローズ済み: Issue #93 / #98 / #97（PR #101 `dev` マージ＆クローズ完了）、Issue #66（公開記念技術記事投稿・**2026-12-04 クローズ完了**）
-  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, **2026-12-05 人間決定：Phase 1 実装 ＋ Phase 2 は案2-A（Pages Functions nonce Strict CSP）**。2026-12-07 Phase 1（PR #114）`dev` マージ完了：`_headers` に `form-action 'none'`・`frame-ancestors 'none'`・`worker-src 'self' blob:` と GA4 公式ドメイン（2026-12-06 一次ソース確認）を追加、`tests/e2e/csp-headers.spec.ts` で `_headers` 実適用・全16ルート＋PDF.js Worker の CSP 違反0件を証明、`audit:security` に退行ガード、`LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4 に Report-Only 観測手順。**2026-12-08 人間決定：Phase 2 は案C**（本番は Workers 静的配信で案2-A は動かないため変更。広告ページだけ CSP を緩和し、機密性の高い3ツールは広告なし）。同日 PR 提出。残: 審査通過後の実広告での Report-Only 観測と `enforce` への切り替え)
+  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, **2026-12-05 人間決定：Phase 1 実装 ＋ Phase 2 は案2-A（Pages Functions nonce Strict CSP）**。2026-12-07 Phase 1（PR #114）`dev` マージ完了：`_headers` に `form-action 'none'`・`frame-ancestors 'none'`・`worker-src 'self' blob:` と GA4 公式ドメイン（2026-12-06 一次ソース確認）を追加、`tests/e2e/csp-headers.spec.ts` で `_headers` 実適用・全16ルート＋PDF.js Worker の CSP 違反0件を証明、`audit:security` に退行ガード、`LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4 に Report-Only 観測手順。**2026-12-08 人間決定：Phase 2 は案C**（本番は Workers 静的配信で案2-A は動かないため変更。広告ページだけ CSP を緩和し、機密性の高い5ツールは広告なし）。同日 PR 提出。残: 審査通過後の実広告での Report-Only 観測と `enforce` への切り替え)
   - Issue #102 `アナリティクスについて` (`owner:ai`, `type:seo-growth`, `priority:p1`, `status:ready`, `origin:planned`, **2026-12-05 人間決定：GSC 先行・GA4 は案A・データ共有は毎週土曜**。以下は当時の提案経緯: **2026-12-03 トリアージ完了・`01/06`＆`03/05` 独立監査済みTier 2提案提示済み**：GSC最優先 ➔ #94後GA4標準PV［拡張計測のフォーム/検索/DL OFF・GoogleシグナルOFF］➔ 合格後AdSense、Cloudflare Web Analytics自動挿入OFF維持、認証鍵ゼロPhase 1スナップショットPDCA・GA4先行時のEEA/UK［GDPR］扱い等3論点につき人間判断待ち)
 - **その他 AI運用・品質強化バックログ**:
   - クローズ済み: Issue #95（PR #103）、Issue #75（PR #100）、#93/#98/#97（PR #101）、#88/#83/#89/#79/#55/#56
@@ -70,7 +70,7 @@
 ## 3. 次セッションの実行プラン（Next Action）
 
 1. **本番の文字化け修正（L-28）を含む `dev ➔ main` リリース**: #59 スライス2 PR のマージ後、#114（CSP強化）とあわせてリリースPRの合意を人間に求める（本番4ページで文字化けが表示中・AdSense 審査中のため優先）。リリース後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-2 の本番目視確認を依頼する。
-2. **#94 Phase 2（案C）の PR マージ ➔ 審査通過後に有効化**: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。有効化前の未決事項（#94）: Wi-Fi・パスワードを扱う `offline-qr-password` と顧客ログを貼り得る `regex-tester-jp` も広告なしにするか、機密3ツールから GA4 も外すか。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。「承認を求める前に実際の配信構成を確認していなかった」という教訓は、`docs/POSTMORTEM_AND_LESSONS.md` が PR #116・#120 と競合するため、両PRの整理後に追記する。
+2. **#94 Phase 2（案C）の PR マージ ➔ 審査通過後に有効化**: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。有効化前の未決事項（#94）: 機密性の高い5ツールから GA4 も外すか。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。「承認を求める前に実際の配信構成を確認していなかった」という教訓は、`docs/POSTMORTEM_AND_LESSONS.md` が PR #116・#120 と競合するため、両PRの整理後に追記する。
 3. **#115（Search Console「代替ページ（適切な canonical タグあり）」通知）**: 2026-12-08 実測で sitemap 全16URLは 200・canonical 一致。`http://temotobox.com/` が https へ転送されず 200 を返しており、これが代替ページ扱いの有力候補（対象URLは人間のレポート確認待ち）。対処は Cloudflare「常に HTTPS を使用」の有効化（人間の設定）。
 4. **PR #116（クラウド実行の `ops_github.mjs` プロキシ対応）**: 人間の意向により #117 を優先。残す場合は #117 マージ後に教訓番号を L-29 へ変え、`docs/` の競合を解消する。
 5. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。

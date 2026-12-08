@@ -89,7 +89,7 @@ TemotoBox は「入力データを外部送信しない実務ツール」とし�
 3. Cloudflare の**本番**のビルド用変数に `PUBLIC_ADSENSE_CLIENT` を設定して再デプロイする（`ADS_CSP_MODE` は未設定のまま＝`report-only`）。プレビュー環境には設定しない。
 4. 再デプロイ直後に、DevTools の Network タブで次の2点を確認する。
    - トップの応答に `content-security-policy-report-only` が付いている
-   - 広告なしの3ツール（個人情報マスキング・PDF墨消し・設定ファイル秘匿化）で `adsbygoogle.js` が読み込まれていない
+   - 広告なしの5ツール（個人情報マスキング・PDF墨消し・設定ファイル秘匿化・QR／パスワード・正規表現テスター）で `adsbygoogle.js` が読み込まれていない
 5. 4-2 の手順で、トップと広告ありのツールを1〜2日観測し、**広告が実際に表示されたこと**も確認する。自分の広告はクリックしない。
 6. 広告が表示され、`[Report Only]` と `Refused to` のどちらも出ていなければ `ADS_CSP_MODE=enforce` を設定して再デプロイする。違反があれば #94 に貼り、AI が `scripts/ads-csp.mjs` を見直す。
 

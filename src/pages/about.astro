@@ -55,7 +55,7 @@ const description =
             TemotoBoxは、公開リポジトリ上で継続的に保守・改善されています。公開前のすべての変更は、外部通信APIの混入検査・XSS対策・Playwright実ブラウザによる入力データ非送信検証テストを自動実行するパイプラインを通過したものだけを反映しています。
           </p>
           <p class="mt-2">
-            この検証には、解析・広告タグを組み込んだ構成で「当サイトのコードが入力内容を送信しないこと」の確認も含みます。ただし自動テストは外部との通信を遮断して実行するため、Googleなど第三者が配信するコード自体の動作までは検証していません。広告配信を有効にする場合も、特に機密性の高い情報を扱う<a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">個人情報マスキング</a>・<a href="/tools/pdf-redactor/" class="font-semibold text-sky-700 underline">PDF墨消し</a>・<a href="/tools/config-sanitizer/" class="font-semibold text-sky-700 underline">設定ファイル秘匿化</a>の3ツールには広告スクリプトを読み込みません（アクセス解析は、有効にした場合、全ページで読み込まれます）。
+            この検証には、解析・広告タグを組み込んだ構成で「当サイトのコードが入力内容を送信しないこと」の確認も含みます。ただし自動テストは外部との通信を遮断して実行するため、Googleなど第三者が配信するコード自体の動作までは検証していません。広告配信を有効にする場合も、特に機密性の高い情報を扱う<a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">個人情報マスキング</a>・<a href="/tools/pdf-redactor/" class="font-semibold text-sky-700 underline">PDF墨消し</a>・<a href="/tools/config-sanitizer/" class="font-semibold text-sky-700 underline">設定ファイル秘匿化</a>・<a href="/tools/offline-qr-password/" class="font-semibold text-sky-700 underline">QRコード作成・パスワード生成</a>・<a href="/tools/regex-tester-jp/" class="font-semibold text-sky-700 underline">正規表現テスター</a>の5ツールには広告スクリプトを読み込みません（アクセス解析は、有効にした場合、全ページで読み込まれます）。
           </p>
           <p class="mt-2">
             不具合の報告や機能改善のご提案は
