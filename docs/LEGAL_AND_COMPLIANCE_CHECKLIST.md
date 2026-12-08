@@ -80,5 +80,7 @@ TemotoBox は「入力データを外部送信しない実務ツール」とし�
 3. Console に `Refused to ...` または `[Report Only]` を含む赤/黄色のメッセージが出ていないか確認する。
 4. 出ていた場合は、メッセージ全文（ブロックされた URL とディレクティブ名）をコピーして #94 にコメントする。AI が許可ドメインの追加可否を判断する（入力データの送信先になり得るドメインは追加しない）。
 
-### 4-3. Phase 2-A（AdSense 広告スクリプト有効化の直前に必須）
+### 4-3. Phase 2（AdSense 広告スクリプト有効化の直前に必須・方式は再相談中）
+- **2026-12-08 追記**: 本番は Cloudflare Pages ではなく Workers の静的配信のため、下記の Pages Functions 方式はそのままでは動かない。方式は #94 で再相談中。決まるまで現行 CSP を維持し、`PUBLIC_ADSENSE_CLIENT` を設定しない。
+- 既存の `tests/e2e/ads-leakage.spec.ts` は外部通信を遮断して実行するため、証明できるのは自作コードの非送信まで。有効化の前に、実際の広告コードを Report-Only で観測する。
 - 2026-12-05 決定により、`PUBLIC_ADSENSE_CLIENT` を有効化する前に Cloudflare Pages Functions でリクエスト毎 nonce ＋ `'strict-dynamic'` の Strict CSP へ移行する（Google 公式: [AdSense と CSP](https://support.google.com/adsense/answer/16283098)）。移行初期は `Content-Security-Policy-Report-Only` で上記 4-2 の観測を行ってから強制化する。`ADR-002` にはエッジでのヘッダー・nonce 注入のみを例外として追記し、PII/DB ゼロ方針は維持する。
