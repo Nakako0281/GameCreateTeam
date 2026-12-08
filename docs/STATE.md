@@ -9,7 +9,7 @@
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
 - **テスト環境URL**: Cloudflare Workers / Pages（`*.workers.dev`・`*.pages.dev` ともに `X-Robots-Tag: noindex, nofollow` 保護済み、`PUBLIC_NOINDEX=true` でバナー・meta制御可）
 - **本番URL**: **`https://temotobox.com/`**（2026-11-30 に Cloudflare Registrar 購入・PR #92 本番マージ＆HTTP 200 OK / HSTS / CSP 疎通確認済み）
-- **AdSense状態**: サイト接続準備中（2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は #94 Phase 2 完了後に有効化。方式は 2026-12-08 に再相談中）
+- **AdSense状態**: サイト接続準備中（2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は審査通過後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3 の手順で有効化）
 - **AI実行環境**: **Claude Code**（2026-12-05 に Gemini / Antigravity から全面移行・`ADR-006`）。入口は `CLAUDE.md`、細則 `.claude/rules/OPERATIONS.md`、メンバー `.claude/agents/`、スキル `.claude/skills/`、ハーネス `.claude/settings.json`。旧設定はタグ `archive/gemini-antigravity-v1` で保全。AI の定期実行は 2026-12-05 に Claude デスクトップアプリの定期タスクへ再登録済み（`autogrowth-daily-ops` 毎日 9:00 / `autogrowth-weekly-retro` 毎週月曜 10:00、Auto モード）
 - **GA4 / GSC接続**: GSC 登録済み（2026-12-05 人間）。GA4 は #102 決定（案A）により #94 の CSP 対応＋同意管理（CMP / Consent Mode v2）が揃うまで保留。人間のデータ共有は毎週土曜・3分
 
@@ -32,9 +32,9 @@
 | Tool 10 | `/tools/offline-qr-password/` | 実装済み (2026-11-29) | 社内/来客Wi-Fi（特殊文字1パスエスケープ・IEEE 802.11規格検査・掲示用案内カード印字）＆URLのSVG/PNG QR作成＋CSPRNG生成・NIST SP 800-63B-4実質エントロピー診断（#34 Wave 3 優先②） |
 | Tool 11 | `/tools/jp-business-days/` | 強化済み (2026-12-02) | 日本の営業日・稼働日数計算＆納期逆算・支払期日・和暦シミュレーター（2019〜2035年祝日法・振替/国民の休日・PC/モバイル計算方向ボタン＆休日調整select幅適正化／#34, #93, L-21） |
 | Tool 12 | `/tools/regex-tester-jp/` | 実装済み (2026-12-04) | 日本語実務向け 正規表現ビジュアルテスター＆置換検証（インボイス番号・法人番号MOD 9検査用数字自動検算・電話/郵便・全角カナ・漢字`\p{Script=Han}`・和暦プリセット10種＋色分けハイライト・置換・ReDoS静的診断／#34 Wave 3 優先④完遂） |
-| 法務ページ | `/privacy/` | 更新済み (2026-11-23) | プライバシーポリシー・電気通信事業法 外部送信規律公表・CMP記載（入力データ送信ゼロ＋GA4/AdSense分離明記） |
+| 法務ページ | `/privacy/` | 更新済み (2026-12-08) | プライバシーポリシー・電気通信事業法 外部送信規律公表・CMP記載（入力データ送信ゼロ＋GA4/AdSense分離明記） |
 | 法務ページ | `/terms/` | 更新済み (2026-11-22) | 利用規約・免責事項（設定ファイル・ログ秘匿化の免責＆露出キー無効化案内を追記・H1フレーズ制御適用） |
-| 法務ページ | `/about/` | 刷新済み (2026-11-23) | 入力データ非送信設計・DevTools検証手順（GA4/AdSense通信と入力処理の分離検証手順へ統一・L-14） |
+| 法務ページ | `/about/` | 更新済み (2026-12-08) | 入力データ非送信設計・DevTools検証手順（GA4/AdSense通信と入力処理の分離検証手順へ統一・L-14） |
 | 法務ページ | `/contact/` | 刷新済み (2026-11-23) | ユーザー向けフィードバックテンプレート（`user_feedback.md`）直結のお問い合わせ窓口（L-11, L-14） |
 
 ---
@@ -57,7 +57,7 @@
   - Issue #34 `[AI] Wave 3（第3弾4ツール）の実装` (**2026-12-06 `status:done` クローズ完了**：4ツールすべて `dev` マージ＆PR #110 で `main` リリース済み)
 - **Milestone 3 (`M2: Custom Domain, Production Launch & AdSense Approval`, 期限 2026-12-25 / `https://temotobox.com/` 本番公開完了・12月上旬〜中旬申請予定)**:
   - クローズ済み: Issue #93 / #98 / #97（PR #101 `dev` マージ＆クローズ完了）、Issue #66（公開記念技術記事投稿・**2026-12-04 クローズ完了**）
-  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, **2026-12-05 人間決定：Phase 1 実装 ＋ Phase 2 は案2-A（Pages Functions nonce Strict CSP）**。2026-12-07 Phase 1（PR #114）`dev` マージ完了：`_headers` に `form-action 'none'`・`frame-ancestors 'none'`・`worker-src 'self' blob:` と GA4 公式ドメイン（2026-12-06 一次ソース確認）を追加、`tests/e2e/csp-headers.spec.ts` で `_headers` 実適用・全16ルート＋PDF.js Worker の CSP 違反0件を証明、`audit:security` に退行ガード、`LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4 に Report-Only 観測手順。残: Phase 2。**2026-12-08 に `status:blocked-by-human` へ変更**：本番は Workers 静的配信で、承認済みの案2-A（Pages Functions）はそのまま動かないと判明したため、方式を再相談中)
+  - Issue #94 `[AI] GA4/AdSense有効化前の本番CSP実環境検証` (`owner:ai`, `priority:p1`, **2026-12-05 人間決定：Phase 1 実装 ＋ Phase 2 は案2-A（Pages Functions nonce Strict CSP）**。2026-12-07 Phase 1（PR #114）`dev` マージ完了：`_headers` に `form-action 'none'`・`frame-ancestors 'none'`・`worker-src 'self' blob:` と GA4 公式ドメイン（2026-12-06 一次ソース確認）を追加、`tests/e2e/csp-headers.spec.ts` で `_headers` 実適用・全16ルート＋PDF.js Worker の CSP 違反0件を証明、`audit:security` に退行ガード、`LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4 に Report-Only 観測手順。**2026-12-08 人間決定：Phase 2 は案C**（本番は Workers 静的配信で案2-A は動かないため変更。広告ページだけ CSP を緩和し、機密性の高い5ツールは広告も GA4 もなし）。同日 PR 提出。残: 審査通過後の実広告での Report-Only 観測と `enforce` への切り替え)
   - Issue #102 `アナリティクスについて` (`owner:ai`, `type:seo-growth`, `priority:p1`, `status:ready`, `origin:planned`, **2026-12-05 人間決定：GSC 先行・GA4 は案A・データ共有は毎週土曜**。以下は当時の提案経緯: **2026-12-03 トリアージ完了・`01/06`＆`03/05` 独立監査済みTier 2提案提示済み**：GSC最優先 ➔ #94後GA4標準PV［拡張計測のフォーム/検索/DL OFF・GoogleシグナルOFF］➔ 合格後AdSense、Cloudflare Web Analytics自動挿入OFF維持、認証鍵ゼロPhase 1スナップショットPDCA・GA4先行時のEEA/UK［GDPR］扱い等3論点につき人間判断待ち)
 - **その他 AI運用・品質強化バックログ**:
   - クローズ済み: Issue #95（PR #103）、Issue #75（PR #100）、#93/#98/#97（PR #101）、#88/#83/#89/#79/#55/#56
@@ -70,7 +70,7 @@
 ## 3. 次セッションの実行プラン（Next Action）
 
 1. **本番の文字化け修正（L-28）を含む `dev ➔ main` リリース**: #59 スライス2 PR のマージ後、#114（CSP強化）とあわせてリリースPRの合意を人間に求める（本番4ページで文字化けが表示中・AdSense 審査中のため優先）。リリース後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-2 の本番目視確認を依頼する。
-2. **#94 Phase 2（広告有効化前の CSP 方式）は人間の判断待ち**: AI 推奨は案C（静的配信のまま広告ページだけ CSP を緩和）＋機密性の高い3ツールは広告なし。`03`・`05` とも C ＞ A（Worker で nonce）＞ B（Pages へ移行）。決まるまで CSP を変えず、広告スクリプトも有効化しない。決定後は、本物の広告を動かす Report-Only 検証、`/privacy/`・`/about/` の表現見直し、`ADR-002` の更新まで行う。GA4 は #102 案A により Phase 2＋同意管理（CMP / Consent Mode v2）完了後に標準PVのみで有効化する。
+2. **#94 Phase 2（案C）の PR マージ ➔ 審査通過後に有効化**: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。機密性の高い5ツールには広告も GA4 も載せない（2026-12-08 決定）ため、その閲覧状況は GSC で見る。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。「承認を求める前に実際の配信構成を確認していなかった」という教訓は、`docs/POSTMORTEM_AND_LESSONS.md` が PR #116・#120 と競合するため、両PRの整理後に追記する。
 3. **#115（Search Console「代替ページ（適切な canonical タグあり）」通知）**: 2026-12-08 実測で sitemap 全16URLは 200・canonical 一致。`http://temotobox.com/` が https へ転送されず 200 を返しており、これが代替ページ扱いの有力候補（対象URLは人間のレポート確認待ち）。対処は Cloudflare「常に HTTPS を使用」の有効化（人間の設定）。
 4. **PR #116（クラウド実行の `ops_github.mjs` プロキシ対応）**: 人間の意向により #117 を優先。残す場合は #117 マージ後に教訓番号を L-29 へ変え、`docs/` の競合を解消する。
 5. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。
