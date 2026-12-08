@@ -2,7 +2,7 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-12-06
+- **最終更新日**: 2026-12-08
 - **運用フェーズ**: `Phase 2 本番公開完了・Wave 3 全4ツール実装完遂（https://temotobox.com/ 本番10ツール稼働中＋11本目 regex-tester-jp PR提出）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
@@ -49,6 +49,7 @@
 - **人間向けやることリスト（`L-25`）**: `.github/workflows/human-todo-board.yml` ＋ `scripts/human-todo-board.mjs` で、`github-actions[bot]` がピン留めIssue「[Human] あなたのやることリスト（自動更新）」（ラベル `type:todo-board`）を毎日08:00 JST・Issue/PRイベント時に更新し、新規項目のみ人間を @メンション通知。毎週土曜 09:00 JST に `[Human] 週次データ共有` Issue（#102 決定）を自動起票。
 - **人間の待ち行列の可視化（`L-24`）**: `ops:status` 先頭の `human_action_queue`（`summary.human_action_queue_total`）に、`owner:human` の人間タスク（`human_task`）と `owner:ai` + `status:blocked-by-human` の人間判断待ち（`decision_waiting`）を統合表示し、72時間滞留判定・最新コメント取得も同キューへ拡張。2026-12-05 時点のキュー: #102（GSC/GA4 計測方針）・#94（本番CSP方針、同日 `status:ready` ➔ `status:blocked-by-human` へ付け替え）。Tier 2 で停止する際は必ず `status:blocked-by-human` を付与すること。
 - **ブランチ同期状態（2026-12-05 更新）**: PR #110（リリース）・#111（Claude Code 移行）マージ後、`main` はリリースのマージ記録1件だけ先行（ファイル差分0）。L-27 によりこれは乖離扱いせず、同期PR不要のまま次のリリースPRを出せる。`ops:status` の `branch_sync.sync_kind` が `content_diverged` のときだけ Tier 2。以下は過去経緯: PR #99（`main ➔ dev` 同期）・PR #100（#75 保護WF統一）・PR #101（#93/#98/#97 UI修正）・PR #103（#95 PII強化＆ブラインドホールドアウト）・PR #104（#96 自律度KPI 4分類＆記事02帰属修正）が `dev` マージ完了済み（`main_ahead_by = 0`, `dev_ahead_by = 10`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
+- **2026-12-08 日次定例**: `branch_sync` は `merge_commit_only`（`main_ahead_by=1`・ファイル差分0／L-27 により対応不要）、`dev_ahead_by=9`（#111〜#114：Claude Code 移行・L-26/L-27 修正・#94 Phase 1 CSP 強化）が未リリース。人間待ち行列 0 件。クラウド実行環境で `ops:status` が 401 になる問題を L-28 として修正（`ops_github.mjs` がプロキシ環境変数を検知して `NODE_USE_ENV_PROXY=1` で再実行）。**未ラベルIssue #115「原因調査」**（2026-12-07 オーナー起票・本文はスクリーンショット1枚のみ）は、画像の配信元ホストがクラウド実行環境のネットワーク設定で許可されておらず内容を確認できず、さらに本セッションの GitHub 連携には Issue へのラベル付与・コメント権限が無かったため（403）、トリアージ未完了。オーナーに文字での状況説明を依頼中。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, **2026-12-02 クローズ完了**：`https://temotobox.com/` 本番公開・疎通完了)
   - Issue #68 `[Human] GitHub Branch Rulesets の設定` (`owner:human`, **2026-12-04 クローズ完了**)
@@ -68,5 +69,6 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
+0. **Issue #115（原因調査）のトリアージ**: オーナーの文字での説明（どの画面・何が起きているか）を受けて原因調査し、`owner:ai` / `found-by:human` / 優先度を付与する。
 1. **#94 Phase 1 PR のマージ待ち ➔ Phase 2-A（Pages Functions nonce Strict CSP・`ADR-002` 例外追記）設計・実装**: AdSense 審査（2026-12-05 人間がリクエスト済み・広告スクリプト非読込の meta＋`ads.txt` 方式）の結果を待ちつつ、広告スクリプト有効化前に Phase 2-A を完了させる。GA4 は #102 案A により Phase 2-A＋同意管理（CMP / Consent Mode v2）完了後に標準PVのみで有効化する。
 2. **残バックログ消化（#59 品質衛生・#90 LLM比較ツール再設計）**: E2E分割・axe・旧ブランチ整理（#59）、およびクラウド自動更新PR基盤＋LLMツール再設計（#90）を順次進める。
