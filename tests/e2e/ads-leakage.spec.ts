@@ -1,5 +1,24 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { AD_PAGE_CSP, BASELINE_CSP } from '../../scripts/ads-csp.mjs'
+import { AD_FREE_TOOL_SLUGS, isAdEligiblePath } from '../../src/config/ads'
+import { resolveHeaders } from './support/headers'
+import { ALL_ROUTES } from './support/site'
+
+/**
+ * このテストは外部通信をすべて遮断して実行する。証明できるのは「広告・解析タグを有効にした構成でも、
+ * 当サイトのコードが入力内容を送信しないこと」までで、実際の広告コードの挙動は対象外（#94）。
+ */
+const BUILT_HEADERS = fs.readFileSync(
+  path.join(process.cwd(), process.env.ASTRO_OUT_DIR || 'dist-ads', '_headers'),
+  'utf-8'
+)
+const STRICT_CSP = resolveHeaders(
+  fs.readFileSync(path.join(process.cwd(), 'public', '_headers'), 'utf-8'),
+  '/about/'
+)['content-security-policy']
 
 const EXPECTED_ADSENSE_CLIENT = 'ca-pub-0000000000000000'
 const EXPECTED_GA_ID = 'G-TEMOTOBOXTEST'
@@ -104,7 +123,7 @@ function isExpectedBlockedResourceConsoleError(text: string, locationUrl: string
   }
 }
 
-async function setupAdSandbox(page: Page) {
+async function setupAdSandbox(page: Page, overrideHeaders: Record<string, string> = {}) {
   const requests: RecordedRequest[] = []
   const externalHosts = new Set<string>()
   const unexpectedConsoleErrors: string[] = []
@@ -153,6 +172,15 @@ async function setupAdSandbox(page: Page) {
       return
     }
 
+    if (req.resourceType() === 'document') {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), ...resolveHeaders(BUILT_HEADERS, parsed.pathname), ...overrideHeaders },
+      })
+      return
+    }
+
     await route.continue()
   })
 
@@ -177,6 +205,56 @@ async function setupAdSandbox(page: Page) {
     snapshotDataLayer,
   }
 }
+
+test('loads the ad script and the relaxed CSP only on ad-eligible pages', async ({ page }) => {
+  await setupAdSandbox(page)
+  const adPages: string[] = []
+  for (const route of ALL_ROUTES) {
+    const res = await page.goto(route)
+    const headers = res?.headers() ?? {}
+    const adScripts = await page.locator('script[src*="adsbygoogle.js"]').count()
+    if (adScripts > 0) adPages.push(route)
+    expect(adScripts, route).toBe(isAdEligiblePath(route) ? 1 : 0)
+    if (isAdEligiblePath(route)) {
+      expect(headers['content-security-policy'], route).toBe(BASELINE_CSP)
+      expect(headers['content-security-policy-report-only'], route).toBe(AD_PAGE_CSP)
+    } else {
+      expect(headers['content-security-policy'], route).toBe(STRICT_CSP)
+      expect(headers['content-security-policy-report-only'], route).toBeUndefined()
+    }
+  }
+  expect(adPages).toHaveLength(ALL_ROUTES.length - 4 - AD_FREE_TOOL_SLUGS.length)
+})
+
+test('keeps ad pages working when the relaxed CSP is enforced', async ({ page }) => {
+  const sandbox = await setupAdSandbox(page, { 'content-security-policy': AD_PAGE_CSP })
+  const violations: string[] = []
+  await page.exposeFunction('__reportCspViolation', (v: string) => violations.push(v))
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      const w = window as unknown as { __reportCspViolation: (v: string) => void }
+      w.__reportCspViolation(`${e.effectiveDirective} blocked ${e.blockedURI}`)
+    })
+  })
+  for (const route of ALL_ROUTES.filter(isAdEligiblePath)) {
+    const res = await page.goto(route, { waitUntil: 'networkidle' })
+    expect(res?.headers()['content-security-policy'], route).toBe(AD_PAGE_CSP)
+  }
+  await page.goto('/tools/pdf-organizer/', { waitUntil: 'networkidle' })
+  await page.getByTestId('load-sample-pdfs-btn').click()
+  await page.getByTestId('generate-organized-pdf-btn').click()
+  await expect(page.getByTestId('download-organized-pdf').first()).toBeVisible({ timeout: 20000 })
+  expect(violations).toEqual([])
+  expect(sandbox.pageErrors).toEqual([])
+
+  // 陽性対照: 維持している制限（object-src 'none'）の違反は検出できる
+  await page.evaluate(() => {
+    const o = document.createElement('object')
+    o.data = '/favicon.svg'
+    document.body.appendChild(o)
+  })
+  await expect.poll(() => violations.join()).toContain('object-src')
+})
 
 test('proves zero input data leakage across all 11 tools even when AdSense and GA4 scripts are enabled', async ({
   page,

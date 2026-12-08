@@ -38,10 +38,10 @@ const description =
               使いたいツールページ（例：<a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">AI PII マスカー</a>）を開いた状態で、キーボードの <code>F12</code> キー（Macは <code>Cmd + Option + I</code>）を押して開発者ツールを開きます。
             </li>
             <li>
-              上部の <strong>Network（ネットワーク）</strong> タブを選択し、クリアボタン（斜線付き丸アイコン）を押して初期読み込みログを空にします。なお、本番環境でアクセス解析（GA4）や広告配信（Google AdSense）が有効になっている場合は、Googleドメイン宛ての計測・広告通信のみが記録されることがあります（内訳は <a href="/privacy/" class="font-semibold text-sky-700 underline">プライバシーポリシー</a> をご参照ください）。
+              上部の <strong>Network（ネットワーク）</strong> タブを選択し、クリアボタン（斜線付き丸アイコン）を押して初期読み込みログを空にします。なお、本番環境でアクセス解析（GA4）や広告配信（Google AdSense）が有効になっている場合は、Google等への計測・広告通信も記録されます（内訳は <a href="/privacy/" class="font-semibold text-sky-700 underline">プライバシーポリシー</a> をご参照ください）。
             </li>
             <li>
-              その状態で「サンプル文を試す」やダミー文字列の入力、CSVファイルの変換、画像のEXIF削除を実行してください。処理を実行しても<strong>ツール由来のAPI通信（POST送信等）が一切発生しないこと</strong>、および仮に解析・広告の通信が表示されてもそのURL・クエリ・Payloadに入力内容が1文字も含まれないことをリアルタイムで確認できます。
+              その状態で「サンプル文を試す」やダミー文字列の入力、CSVファイルの変換、画像のEXIF削除を実行してください。処理を実行しても<strong>ツール由来のAPI通信（POST送信等）が一切発生しないこと</strong>を確認できます。解析・広告の通信が表示された場合は、そのURL・クエリ・Payloadに入力内容が含まれていないかも、ご自身の画面で確かめられます。
             </li>
           </ol>
           <p class="mt-3 text-xs text-slate-600">
@@ -52,7 +52,10 @@ const description =
         <section>
           <h2 class="text-lg font-bold text-slate-900">3. 品質保証とソースコードの透明性</h2>
           <p class="mt-2">
-            TemotoBoxは、公開リポジトリ上で継続的に保守・改善されています。公開前のすべての変更は、外部通信APIの混入検査・XSS対策・Playwright実ブラウザによる入力データ非送信検証テスト（解析・広告スクリプト有効構成での入力漏洩ゼロ検証を含む）を自動実行するパイプラインを通過したものだけを反映しています。
+            TemotoBoxは、公開リポジトリ上で継続的に保守・改善されています。公開前のすべての変更は、外部通信APIの混入検査・XSS対策・Playwright実ブラウザによる入力データ非送信検証テストを自動実行するパイプラインを通過したものだけを反映しています。
+          </p>
+          <p class="mt-2">
+            この検証には、解析・広告タグを組み込んだ構成で「当サイトのコードが入力内容を送信しないこと」の確認も含みます。ただし自動テストは外部との通信を遮断して実行するため、Googleなど第三者が配信するコード自体の動作までは検証していません。広告配信を有効にする場合も、特に機密性の高い情報を扱う<a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">個人情報マスキング</a>・<a href="/tools/pdf-redactor/" class="font-semibold text-sky-700 underline">PDF墨消し</a>・<a href="/tools/config-sanitizer/" class="font-semibold text-sky-700 underline">設定ファイル秘匿化</a>の3ツールには広告スクリプトを読み込みません（アクセス解析は、有効にした場合、全ページで読み込まれます）。
           </p>
           <p class="mt-2">
             不具合の報告や機能改善のご提案は
