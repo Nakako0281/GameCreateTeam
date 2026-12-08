@@ -13,6 +13,7 @@ description: 週次振り返りと自己進化スキル。直近1週間のPR・I
 1. **過去1週間の事実収集**:
    - `git log --since="7 days ago" --oneline` で変更履歴を確認。
    - `npm run ops:status`、`npm run ops:autonomy`（`autonomy-report --days 7`）、および `node scripts/ops_github.mjs list-issues --state all` / `list-prs --state all` で完了・滞留・自律度KPI（`found-by:ai-judgment` / `found-by:ai-automation` / `found-by:human` / `found-by:external` の判断ベース・自動化込み自己発見率・人間待ち日数・手戻り率）を把握。
+   - `ops:status` の `local_workspace`（別セッション作業中なら `git worktree add` で隔離・L-31）と `production_health`（本番の公開状態・L-30）を確認する。
    - `docs/STATE.md`、`docs/METRICS_LOG.md`、`docs/POSTMORTEM_AND_LESSONS.md` を読む。
    - もし `npm audit --audit-level=high` やリンク/料金鮮度（`llm-pricing.ts` の `PRICING_LAST_VERIFIED` 14日以内上限・`priceEffectiveUntil` 7日以内改定予定・退役モデル非混入）で警告があれば即座に課題化する。
 

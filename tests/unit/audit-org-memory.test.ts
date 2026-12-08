@@ -163,6 +163,14 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       '| **L-99** | テスト失敗 | 原因 | `[Tier B: Harness/CLI]` `scripts/audit-org-memory.mjs` に検査追加 |'
     expect(auditPostmortemClassification(goodPostmortem, 'test.md')).toEqual([])
 
+    // 並行ブランチの採番衝突（L-31）
+    const duplicated = auditPostmortemClassification(
+      `${goodPostmortem}\n${goodPostmortem}`,
+      'test.md'
+    )
+    expect(duplicated.length).toBeGreaterThan(0)
+    expect(duplicated.every((e) => e.includes('more than one lesson'))).toBe(true)
+
     const missingTierAndPath =
       '| **L-99** | テスト失敗 | 原因 | 次回から気をつけます |'
     const badErrors = auditPostmortemClassification(
