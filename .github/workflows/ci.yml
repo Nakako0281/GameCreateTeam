@@ -23,9 +23,13 @@ jobs:
           HAS_EXCEPTION="${{ contains(github.event.pull_request.labels.*.name, 'release:exception-approved') }}"
           HEAD_REF="${{ github.head_ref }}"
           if [ "$HAS_EXCEPTION" != "true" ]; then
+            # main 側にだけあるのが中身ゼロのマージ記録（前回リリースのマージ）なら許可する（L-27）
             if ! git merge-base --is-ancestor origin/main origin/dev; then
-              echo "ERROR: origin/main contains commits not yet in origin/dev. Sync main -> dev before opening a PR to main."
-              exit 1
+              if ! git diff --quiet origin/dev...origin/main; then
+                echo "ERROR: origin/main contains changes not yet in origin/dev. Sync main -> dev before opening a PR to main."
+                exit 1
+              fi
+              echo "origin/main is ahead only by merge commit(s) with no content diff; allowed."
             fi
             if [ "$HEAD_REF" != "dev" ]; then
               echo "ERROR: Pull requests targeting main must originate from 'dev' (got '$HEAD_REF'). Add label 'release:exception-approved' only with explicit Human approval."
@@ -70,7 +74,7 @@ jobs:
               PRICING_CHANGED="true"
             fi
             case "$file" in
-              docs/*|.agents/*|.github/ISSUE_TEMPLATE/*|README.md|AGENTS.md)
+              docs/*|.claude/agents/*|.claude/skills/*|.claude/rules/*|.github/ISSUE_TEMPLATE/*|README.md|AGENTS.md|CLAUDE.md)
                 ;;
               *)
                 DOCS_ONLY="false"

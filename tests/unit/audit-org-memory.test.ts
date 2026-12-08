@@ -129,14 +129,35 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     expect(auditAlwaysOnRuleBudget(REPO_ROOT)).toEqual([])
 
     const overBudget = auditAlwaysOnRuleBudget(REPO_ROOT, 10)
-    expect(overBudget).toHaveLength(2)
-    expect(overBudget[0]).toContain('[RuleBudget Warning]')
-    expect(overBudget[1]).toContain('[RuleBudget Warning]')
+    // 常時読み込み3ファイル（AGENTS.md / CLAUDE.md / .claude/rules/OPERATIONS.md）が予算対象
+    expect(overBudget).toHaveLength(3)
+    for (const w of overBudget) expect(w).toContain('[RuleBudget Warning]')
+    expect(overBudget.join('\n')).toContain('CLAUDE.md')
   })
 
   it('verifies 5-file published tool sync, terminology hygiene, and postmortem tier/evidence tags (L-17, L-18, #56)', () => {
     expect(auditPublishedToolSync(REPO_ROOT)).toEqual([])
     expect(auditBrandAndRoleTerminology(REPO_ROOT)).toEqual([])
+
+    // L-26: Gemini/Antigravity 時代の旧エージェント名・旧設定パスの取り残しを検出する
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-agent-'))
+    try {
+      fs.mkdirSync(path.join(tmp, '.claude', 'skills', 'x'), { recursive: true })
+      const skill = path.join(tmp, '.claude', 'skills', 'x', 'SKILL.md')
+      fs.writeFileSync(skill, '- 企画時: `01_market_seo_strategist` を招集\n')
+      expect(auditBrandAndRoleTerminology(tmp).join('\n')).toContain(
+        '01_market_seo_strategist'
+      )
+      fs.writeFileSync(skill, '- 設定は `.agents/rules/AGENTS.md` を参照\n')
+      expect(auditBrandAndRoleTerminology(tmp).join('\n')).toContain('.agents/')
+      fs.writeFileSync(
+        skill,
+        '- 企画時: 01 `market-seo-strategist` を招集（`.claude/agents/`）\n'
+      )
+      expect(auditBrandAndRoleTerminology(tmp)).toEqual([])
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
 
     const goodPostmortem =
       '| **L-99** | テスト失敗 | 原因 | `[Tier B: Harness/CLI]` `scripts/audit-org-memory.mjs` に検査追加 |'

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Antigravity SessionStart Hook
+ * Claude Code SessionStart Hook（.claude/settings.json から起動）
  * セッション開始時にローカル Git refs の状態（origin/main 先行乖離・保護ブランチ滞在）を検知し、
- * 異常時のみ systemMessage アラートを注入する（正常時は無音 {}）。
+ * 異常時のみ additionalContext としてアラートを注入する（正常時は無音 {}）。
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,10 +13,12 @@ export function buildSessionStartOutput({
   currentBranch = '',
   mainAheadBy = 0,
   devAheadBy = 0,
+  mainHasContentDiff = true,
 } = {}) {
   const alerts = []
 
-  if (Number(mainAheadBy) > 0) {
+  // main 側にだけあるのが中身ゼロのマージ記録（リリース PR のマージ）なら乖離ではない（L-27）
+  if (Number(mainAheadBy) > 0 && mainHasContentDiff !== false) {
     alerts.push(
       `[Harness Alert] origin/main is ahead of origin/dev by ${mainAheadBy} commit(s) (dev ahead by ${devAheadBy}). Do NOT open a workaround release PR to main; escalate (Tier 2) and sync main -> dev first.`
     )
@@ -33,13 +35,10 @@ export function buildSessionStartOutput({
   }
 
   return {
-    injectSteps: [
-      {
-        systemMessage: {
-          systemMessage: alerts.join('\n'),
-        },
-      },
-    ],
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      additionalContext: alerts.join(' / '),
+    },
   }
 }
 
@@ -72,7 +71,18 @@ function readGitBranchCounts(repoCwd) {
     }
   }
 
-  return { currentBranch, mainAheadBy, devAheadBy }
+  // 3点 diff（merge-base..origin/main）が空なら main 固有の内容は無い。判定できなければ差分ありとみなす（fail-closed）
+  let mainHasContentDiff = true
+  if (mainAheadBy > 0) {
+    const diffRes = spawnSync(
+      'git',
+      ['diff', '--quiet', 'origin/dev...origin/main'],
+      { cwd: repoCwd, encoding: 'utf-8' }
+    )
+    if (diffRes.status === 0) mainHasContentDiff = false
+  }
+
+  return { currentBranch, mainAheadBy, devAheadBy, mainHasContentDiff }
 }
 
 function isDirectExecution() {
@@ -97,8 +107,7 @@ if (isDirectExecution()) {
       path.dirname(fileURLToPath(import.meta.url)),
       '../..'
     )
-    const repoCwd =
-      payload.cwd || payload.workspacePaths?.[0] || defaultRoot
+    const repoCwd = process.env.CLAUDE_PROJECT_DIR || payload.cwd || defaultRoot
     const state = readGitBranchCounts(repoCwd)
     const output = buildSessionStartOutput(state)
     console.log(JSON.stringify(output))

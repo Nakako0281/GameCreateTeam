@@ -664,12 +664,15 @@ export function evaluateBranchSync(compareRes) {
         : devAheadBy > 0
           ? 'behind'
           : 'identical')
-  const needsEscalation = mainAheadBy > 0
-  const isMergeCommitOnly = needsEscalation && changedFilesCount === 0
+  // リリース PR のマージで main 側にだけ残る「中身ゼロのマージ記録」は乖離として扱わない（L-27）。
+  // ファイル差分数が取得できない場合は判定不能として従来どおりエスカレーションする（fail-closed）。
+  const isMergeCommitOnly = mainAheadBy > 0 && changedFilesCount === 0
+  const needsEscalation = mainAheadBy > 0 && !isMergeCommitOnly
   const warning = needsEscalation
-    ? isMergeCommitOnly
-      ? `origin/main is ahead of origin/dev by ${mainAheadBy} merge commit(s) with 0 file diffs (status=${status}). Sync main -> dev via chore/sync-main-to-dev before releasing to main.`
-      : `origin/main is ahead of origin/dev by ${mainAheadBy} commit(s) (status=${status}). Escalate (Tier 2) and sync main -> dev before releasing to main.`
+    ? `origin/main is ahead of origin/dev by ${mainAheadBy} commit(s) (status=${status}). Escalate (Tier 2) and sync main -> dev before releasing to main.`
+    : null
+  const note = isMergeCommitOnly
+    ? `origin/main is ahead of origin/dev only by ${mainAheadBy} merge commit(s) with 0 file diffs (e.g. a release merge). No action needed; this is not a divergence.`
     : null
 
   return {
@@ -689,6 +692,7 @@ export function evaluateBranchSync(compareRes) {
       : {}),
     needs_escalation: needsEscalation,
     warning,
+    ...(note ? { note } : {}),
   }
 }
 
@@ -710,7 +714,7 @@ export function validateCreatePrBranchGuard({
       branchSync.needs_escalation ||
       mainAhead === null ||
       mainAhead === undefined ||
-      mainAhead > 0
+      (mainAhead > 0 && branchSync.sync_kind !== 'merge_commit_only')
 
     if (head !== 'dev' || hasSyncDivergence) {
       if (hasValidException) {
@@ -764,7 +768,8 @@ export function validateCreatePrBranchGuard({
 
 const DOCS_ONLY_FILE_PATTERNS = [
   /^docs\//,
-  /^\.agents\//,
+  /^\.claude\/(?:agents|skills|rules)\//,
+  /^CLAUDE\.md$/,
   /^\.github\/ISSUE_TEMPLATE\//,
   /^\.github\/pull_request_template\.md$/i,
   /^README\.md$/,

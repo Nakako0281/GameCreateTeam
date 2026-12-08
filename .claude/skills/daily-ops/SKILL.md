@@ -10,7 +10,7 @@ description: 毎日定例で実行する自律運用スキル。GitHub上の人�
 1. **現状把握（Boot）**:
    - `SessionStart` フックのアラートがあれば最優先で精査する。
    - `docs/STATE.md` を読み、`npm run ops:status` を実行する。
-   - **`branch_sync` 異常検知（Tier 2 停止ゲート）**: `branch_sync.needs_escalation === true`（`main_ahead_by > 0`）または競合時は、変則 `main` PR や連鎖 PR を作成せず、`AGENTS.md` §3-2 に従い `owner:human` Issue へ4点セットを起票して停止する（無関係かつクリーンな `dev` 向け Tier 1 タスクのみ分離実行可）。
+   - **`branch_sync` 異常検知（Tier 2 停止ゲート）**: `branch_sync.needs_escalation === true`（`main_ahead_by > 0` かつ中身の差分あり。`sync_kind: merge_commit_only` は前回リリースのマージ記録だけなので対象外・L-27）または競合時は、変則 `main` PR や連鎖 PR を作成せず、`AGENTS.md` §3-2 に従い `owner:human` Issue へ4点セットを起票して停止する（無関係かつクリーンな `dev` 向け Tier 1 タスクのみ分離実行可）。
    - `unlabeled_trusted_issues` があれば即座に `get-issue` で精査し、`owner:ai` / `priority:p0` 等を付与して最優先トリアージする（外部入力境界は `AGENTS.md` §4 L-12 に従う）。
    - `recently_closed_human_issues` があれば `get-issue <num>` で人間の完了内容を取得し、`docs/STATE.md` と後続計画へ反映する。
    - **人間の待ち行列コメント確認 ＆ 人間待ち滞留エスカレーション（3日ルール / L-19, L-24）**: `human_action_queue`（`owner:human` の `human_task` ＋ `status:blocked-by-human` の `decision_waiting`）の `latest_trusted_comment`（長文で `truncated: true` の場合や文脈確認時は `get-issue <num>`）を必ず確認し、人間からの実施予定日連絡・質問・判断があれば即座に回答および `docs/STATE.md` へ反映する。人間が具体的な実施予定日（例：`2026-12-07`）を明示している場合はその期日到来前の催促リマインドを禁止し、予定日未指定で `updated_at` から72時間以上滞留している場合のみ分割案・選択肢付きでリマインドする（連日重複禁止）。

@@ -126,6 +126,31 @@ if (!fs.existsSync(HEADERS_FILE)) {
     'https://:project.pages.dev/*',
     'X-Robots-Tag: noindex',
   ]
+  // #94 Phase 1: ゼロ送信補強ディレクティブの退行ガード（実適用検証は tests/e2e/csp-headers.spec.ts）
+  // #94 Phase 2: 広告ページ用の緩和はビルド時に scripts/ads-csp.mjs だけが行う。ソース側の CSP は厳格な1本に限る
+  const cspRules = headersContent
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^(?:!\s*)?Content-Security-Policy(?:-Report-Only)?\b/i.test(l))
+  if (cspRules.length !== 1) {
+    errors.push(
+      `[Headers] public/_headers must contain exactly one Content-Security-Policy rule (found ${cspRules.length})`
+    )
+  }
+  const cspLine = cspRules[0] || ''
+  for (const directive of [
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "worker-src 'self' blob:",
+  ]) {
+    if (!cspLine.includes(directive)) {
+      errors.push(`[Headers] Content-Security-Policy missing hardening directive: ${directive}`)
+    }
+  }
+  if (cspLine.includes("'unsafe-eval'")) {
+    errors.push("[Headers] static allowlist Content-Security-Policy must not allow 'unsafe-eval'")
+  }
   for (const h of requiredHeaders) {
     if (!headersContent.includes(h)) {
       errors.push(`[Headers] public/_headers missing required directive: ${h}`)

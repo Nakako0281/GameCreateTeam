@@ -1694,7 +1694,7 @@ export default function JpBusinessDays() {
                 {calendarGrid.weeks.flat().map((cell) => {
                   let bgClass = 'bg-white text-slate-800 border-slate-100'
                   if (!cell.inCurrentMonth) {
-                    bgClass = 'bg-slate-50/40 text-slate-300 border-transparent'
+                    bgClass = 'bg-slate-50/40 text-slate-500 border-transparent'
                   } else if (cell.isTargetDate) {
                     bgClass =
                       'bg-sky-700 text-white border-sky-800 font-extrabold ring-2 ring-sky-300'

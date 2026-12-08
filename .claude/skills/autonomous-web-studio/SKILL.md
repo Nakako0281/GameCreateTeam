@@ -12,10 +12,10 @@ description: AutoGrowth Studio の標準運用ワークフロー全体。セッ�
 3. 重要制約を確認するため [`AGENTS.md`](../../../AGENTS.md) と `docs/POSTMORTEM_AND_LESSONS.md` の最新追記分を参照する。
 
 ## 2. サブエージェント協働プロトコル（Adaptive）
-単独判断での見落としを防ぐため、`.agents/members/00`〜`06` のロールを意識し、重要設計・新規ツール企画・セキュリティ境界変更・リリース前監査・**ルール例外や人間指摘による方針反転検討時**には `define_subagent` / `invoke_subagent` で以下を招集する：
-- 企画・SEO時: `01_market_seo_strategist` ＋ `05_devils_advocate_critic`
-- 実装・UI大幅変更時: `02_product_ux_architect` ＋ `03_security_privacy_officer`
-- 大規模リリース前・例外/方針再検討時: `05_devils_advocate_critic` ＋ `03_security_privacy_officer` ＋ `06_growth_qa_analyst`
+単独判断での見落としを防ぐため、`.claude/agents/` の 01〜06 のロールを意識し、重要設計・新規ツール企画・セキュリティ境界変更・リリース前監査・**ルール例外や人間指摘による方針反転検討時**には Agent ツール（`subagent_type` にエージェント名を指定）で以下を招集する：
+- 企画・SEO時: 01 `market-seo-strategist` ＋ 05 `devils-advocate-critic`
+- 実装・UI大幅変更時: 02 `product-ux-architect` ＋ 03 `security-privacy-officer`
+- 大規模リリース前・例外/方針再検討時: 05 `devils-advocate-critic` ＋ 03 `security-privacy-officer` ＋ 06 `growth-qa-analyst`
 
 ※ 通常フロー内の Size S ドキュメント整備や軽微修正では不要な招集を行わず迅速にバッチ処理を進める。
 
@@ -26,5 +26,5 @@ description: AutoGrowth Studio の標準運用ワークフロー全体。セッ�
 ## 4. 完了・引き継ぎプロトコル（必須）
 1. `package.json` / 依存変更時はローカルでクリーン `npm ci` の通過を確認する。
 2. [運用細則 §4](../../rules/AGENTS.md) に従い変更種別ごとのローカル検証（`npm run check:all` または `--docs-only` 軽量検証）を通過させる。
-3. `docs/STATE.md` を更新し、最新 `dev` から切った作業ブランチへコミット＆Pushして `dev` 宛て Draft PR を作成する（`dev`/`main` 乖離時は Tier 2 停止し `main` 宛てPRを強行しない）。**`main` / `dev` 直Push・自己マージは厳禁**（`.agents/hooks.json`・`ops_github.mjs`・`ci.yml` で拘束）。
+3. `docs/STATE.md` を更新し、最新 `dev` から切った作業ブランチへコミット＆Pushして `dev` 宛て Draft PR を作成する（`dev`/`main` 乖離時は Tier 2 停止し `main` 宛てPRを強行しない）。**`main` / `dev` 直Push・自己マージは厳禁**（`.claude/settings.json`・`ops_github.mjs`・`ci.yml` で拘束）。
 4. **`node scripts/ops_github.mjs ready-pr <pr_number>` でリモートCI全ジョブ `success` 確認と Ready 昇格を完了させてから**、人間へ報告する。
