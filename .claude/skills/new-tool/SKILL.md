@@ -28,7 +28,7 @@ description: TemotoBoxへ新しいブラウザ完結・入力データ送信ゼ�
 5. `src/data/tools.ts`: 該当ツールの `status` を `'published'` にしてメタ情報を登録する。
 
 ## 3. E2E実機証明と機械チェック・リモートCI確認
-1. `tests/e2e/site.spec.ts` に新規ツールの実操作＆外部ネットワークリクエスト0件証明テストを追加し、あわせて `tests/e2e/ads-leakage.spec.ts`（広告・GA4有効ビルドでのカナリア入力漏洩ゼロ証明）へ新ツールの操作とカナリア検証を追加する。
+1. `tests/e2e/support/site.ts` の `ALL_ROUTES` と `tests/e2e/site.spec.ts` の `testToolInteraction` に新規ツールの実操作＆外部ネットワークリクエスト0件証明テストを、`tests/e2e/a11y.spec.ts` の `SAMPLE_STATES` にサンプル実行後の axe 検査を追加し、あわせて `tests/e2e/ads-leakage.spec.ts`（広告・GA4有効ビルドでのカナリア入力漏洩ゼロ証明）へ新ツールの操作とカナリア検証を追加する。
 2. 新規パッケージを追加した場合はローカルで `npm ci` クリーン再現確認を行う。
 3. `npm run check:all` を実行し、`audit:ci-parity`, `typecheck`, `test`, `build`, `audit:security`, `audit:seo`, `audit:memory`, `test:e2e`, `test:e2e:ads` のすべてをエラー0件で通過させる。
 4. **AI自己受け入れテスト（Issue #55）**: 新規ツールページの初期状態およびサンプル実行後について、Playwright で PC（`1280×800`）とモバイル（`390×844`）のスクリーンショットを撮影して視覚検査し、①スクロール0pxでの主入力枠到達性、②390pxでの文字潰れ・バッジ重なりゼロ、③初見でのラベル理解性を確認してPR本文へ記録する。

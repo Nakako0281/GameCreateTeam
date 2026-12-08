@@ -191,7 +191,7 @@ export default function RegexTesterJp() {
                 aria-pressed={selected}
                 className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                   selected
-                    ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                    ? 'border-sky-700 bg-sky-700 text-white shadow-xs'
                     : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700'
                 }`}
               >
@@ -448,7 +448,7 @@ export default function RegexTesterJp() {
             className="min-h-[10.75rem] max-h-64 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-slate-800"
           >
             {result.segments.length === 0 ? (
-              <span className="text-slate-400">
+              <span className="text-slate-600">
                 検証対象テキストを入力すると一致箇所が色分け表示されます。
               </span>
             ) : (
@@ -581,7 +581,12 @@ export default function RegexTesterJp() {
                 現在一致している箇所はありません。パターンまたはフラグを調整してください。
               </p>
             ) : (
-              <div className="max-h-72 space-y-2 overflow-auto">
+              <div
+                role="region"
+                aria-label="一致箇所の詳細一覧"
+                tabIndex={0}
+                className="max-h-72 space-y-2 overflow-auto"
+              >
                 {result.matches.map((m) => {
                   const namedEntries = Object.entries(m.namedGroups)
                   return (
@@ -796,7 +801,12 @@ export default function RegexTesterJp() {
                     {copiedKey === item.key ? 'コピー済' : 'コピー'}
                   </button>
                 </div>
-                <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-800">
+                <pre
+                  role="region"
+                  aria-label={`${item.title} のコード`}
+                  tabIndex={0}
+                  className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-slate-800"
+                >
                   {item.code}
                 </pre>
                 {item.notes.length > 0 && (
