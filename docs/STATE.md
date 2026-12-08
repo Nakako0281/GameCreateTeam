@@ -11,6 +11,7 @@
 - **本番URL**: **`https://temotobox.com/`**（2026-11-30 に Cloudflare Registrar 購入・PR #92 本番マージ＆HTTP 200 OK / HSTS / CSP 疎通確認済み）
 - **AdSense状態**: サイト接続準備中（2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は #94 Phase 2-A（Pages Functions Strict CSP）完了後に有効化）
 - **AI実行環境**: **Claude Code**（2026-12-05 に Gemini / Antigravity から全面移行・`ADR-006`）。入口は `CLAUDE.md`、細則 `.claude/rules/OPERATIONS.md`、メンバー `.claude/agents/`、スキル `.claude/skills/`、ハーネス `.claude/settings.json`。旧設定はタグ `archive/gemini-antigravity-v1` で保全。AI の定期実行は 2026-12-05 に Claude デスクトップアプリの定期タスクへ再登録済み（`autogrowth-daily-ops` 毎日 9:00 / `autogrowth-weekly-retro` 毎週月曜 10:00、Auto モード）
+- **週次振り返り（2026-12-08）**: 本番監査 `npm run audit:production` を新設し `ops:status` の `production_health` に表示（L-30）。現在の検出は2種類: ①本番 `http://` が `https://` へ転送されない（#118・人間の設定待ち。#115 の有力原因だが未確定）、②4ページの文字化け（PR #117 のマージと本番リリースで解消予定）。ローカルガードの不足は #119（人間の承認待ち）。来週の最優先3件は `docs/METRICS_LOG.md` の Week 4 を参照
 - **GA4 / GSC接続**: GSC 登録済み（2026-12-05 人間）。GA4 は #102 決定（案A）により #94 の CSP 対応＋同意管理（CMP / Consent Mode v2）が揃うまで保留。人間のデータ共有は毎週土曜・3分
 
 ---

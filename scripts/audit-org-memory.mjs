@@ -336,6 +336,7 @@ export function auditPostmortemClassification(
 ) {
   const errors = []
   const lines = String(postmortemText || '').split(/\r?\n/)
+  const seenIds = new Set()
   let rowCount = 0
 
   for (const line of lines) {
@@ -343,6 +344,13 @@ export function auditPostmortemClassification(
     if (!m) continue
     rowCount += 1
     const id = m[1]
+    // 並行する作業ブランチが同じ番号を採番すると、参照先の教訓が特定できなくなる（L-31）
+    if (seenIds.has(id)) {
+      errors.push(
+        `[Postmortem] ${sourceLabel} (${id}) is used by more than one lesson; renumber the newer one`
+      )
+    }
+    seenIds.add(id)
     if (!POSTMORTEM_TIER_RE.test(line)) {
       errors.push(
         `[Postmortem] ${sourceLabel} (${id}) missing Resolution Tier tag ([Tier A: Code/Test] | [Tier B: Harness/CLI] | [Tier C: Principle])`
