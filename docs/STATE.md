@@ -51,6 +51,7 @@
 - **人間向けやることリスト（`L-25`）**: `.github/workflows/human-todo-board.yml` ＋ `scripts/human-todo-board.mjs` で、`github-actions[bot]` がピン留めIssue「[Human] あなたのやることリスト（自動更新）」（ラベル `type:todo-board`）を毎日08:00 JST・Issue/PRイベント時に更新し、新規項目のみ人間を @メンション通知。毎週土曜 09:00 JST に `[Human] 週次データ共有` Issue（#102 決定）を自動起票。
 - **人間の待ち行列の可視化（`L-24`）**: `ops:status` 先頭の `human_action_queue`（`summary.human_action_queue_total`）に、`owner:human` の人間タスク（`human_task`）と `owner:ai` + `status:blocked-by-human` の人間判断待ち（`decision_waiting`）を統合表示し、72時間滞留判定・最新コメント取得も同キューへ拡張。2026-12-05 時点のキュー: #102（GSC/GA4 計測方針）・#94（本番CSP方針、同日 `status:ready` ➔ `status:blocked-by-human` へ付け替え）。Tier 2 で停止する際は必ず `status:blocked-by-human` を付与すること。
 - **ブランチ同期状態（2026-12-05 更新）**: PR #110（リリース）・#111（Claude Code 移行）マージ後、`main` はリリースのマージ記録1件だけ先行（ファイル差分0）。L-27 によりこれは乖離扱いせず、同期PR不要のまま次のリリースPRを出せる。`ops:status` の `branch_sync.sync_kind` が `content_diverged` のときだけ Tier 2。以下は過去経緯: PR #99（`main ➔ dev` 同期）・PR #100（#75 保護WF統一）・PR #101（#93/#98/#97 UI修正）・PR #103（#95 PII強化＆ブラインドホールドアウト）・PR #104（#96 自律度KPI 4分類＆記事02帰属修正）が `dev` マージ完了済み（`main_ahead_by = 0`, `dev_ahead_by = 10`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
+- **クラウド実行環境の GitHub 接続（L-29）**: `ops_github.mjs` は `HTTPS_PROXY` があるとき、プロキシを使う設定で自分自身を1回だけ再実行する。ローカルPCの動作は変わらない。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, **2026-12-02 クローズ完了**：`https://temotobox.com/` 本番公開・疎通完了)
   - Issue #68 `[Human] GitHub Branch Rulesets の設定` (`owner:human`, **2026-12-04 クローズ完了**)
@@ -73,6 +74,5 @@
 1. **#123（Web Analytics の停止）の完了確認**: 人間が閉じたら `npm run audit:production` で差し込みが消えたことを確認する。
 2. **#94 Phase 2（案C）を審査通過後に有効化**（実装は PR #121 で本番反映済み・広告と GA4 は無効のまま）: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。機密性の高い5ツールには広告も GA4 も載せない（2026-12-08 決定）ため、その閲覧状況は GSC で見る。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。
 3. **#115（Search Console「代替ページ（適切な canonical タグあり）」通知）**: 有力な原因だった `http://` の未転送は、2026-12-08 に人間の設定で解消（実測済み）。対象URLの共有（#118）を待って原因を確定する。
-4. **PR #116（クラウド実行の `ops_github.mjs` プロキシ対応）**: PR #120 のマージ後に教訓番号を L-29 へ変え、`docs/` の競合を解消する。
-5. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。
+4. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。
 - **運用上の注意（2026-12-08）**: 12/7 の定期実行は PC がモダンスタンバイに入るたびに中断し、E2E が約12時間止まって見えた（起きている間は正常終了）。E2E が極端に長いときは、まずスリープ履歴（Kernel-Power 506/507）を確認する。

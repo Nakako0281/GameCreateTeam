@@ -1993,7 +1993,32 @@ function isDirectExecution() {
     : selfPath === entryPath
 }
 
+/**
+ * クラウド実行環境（Claude Code on the web 等）では GitHub API への通信が
+ * HTTPS_PROXY 経由でのみ認証付きで通る。Node 22 の fetch は既定でプロキシ環境変数を
+ * 読まないため、直結して 401 になる（L-29）。プロキシ設定がある場合のみ
+ * NODE_USE_ENV_PROXY=1 を付けて自分自身を1回だけ再実行する。
+ */
+export function proxyReexecEnv(env = process.env) {
+  const proxy = env.HTTPS_PROXY || env.https_proxy
+  if (!proxy || env.NODE_USE_ENV_PROXY) return null
+  return { ...env, NODE_USE_ENV_PROXY: '1' }
+}
+
 if (isDirectExecution()) {
+  const reexecEnv = proxyReexecEnv()
+  if (reexecEnv) {
+    const res = spawnSync(
+      process.execPath,
+      ['--no-warnings=UNDICI-EHPA', ...process.execArgv, ...process.argv.slice(1)],
+      { stdio: 'inherit', env: reexecEnv }
+    )
+    if (res.error) {
+      console.error(res.error.message)
+      process.exit(1)
+    }
+    process.exit(res.status ?? 1)
+  }
   main().catch((err) => {
     console.error(err.message)
     process.exit(1)
