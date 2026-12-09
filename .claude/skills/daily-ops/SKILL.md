@@ -16,6 +16,7 @@ description: 毎日定例で実行する自律運用スキル。GitHub上の人�
    - `unlabeled_trusted_issues` があれば即座に `get-issue` で精査し、`owner:ai` / `priority:p0` 等を付与して最優先トリアージする（外部入力境界は `AGENTS.md` §4 L-12 に従う）。
    - `recently_closed_human_issues` があれば `get-issue <num>` で人間の完了内容を取得し、`docs/STATE.md` と後続計画へ反映する。
    - **人間の待ち行列コメント確認 ＆ 人間待ち滞留エスカレーション（3日ルール / L-19, L-24）**: `human_action_queue`（`owner:human` の `human_task` ＋ `status:blocked-by-human` の `decision_waiting`）の `latest_trusted_comment`（長文で `truncated: true` の場合や文脈確認時は `get-issue <num>`）を必ず確認し、人間からの実施予定日連絡・質問・判断があれば即座に回答および `docs/STATE.md` へ反映する。人間が具体的な実施予定日（例：`2026-12-07`）を明示している場合はその期日到来前の催促リマインドを禁止し、予定日未指定で `updated_at` から72時間以上滞留している場合のみ分割案・選択肢付きでリマインドする（連日重複禁止）。
+   - **直近コメントの確認（L-34 / #125）**: `recent_trusted_comments`（オープン中の信頼済み Issue に72時間以内に付いたコメント。ラベルを問わず、Bot 通知は除外）をすべて読み、人間の回答・判断が含まれていれば最優先で反映する。人間に回答をお願いするときは、お願いを書く Issue を1つに絞り、関連 Issue にはそのリンクだけを書く（回答先を分散させない）。
    - 既に `dev` マージ済みの `status:review` Issue があれば `status:done` へ更新しクローズする。
    - 鮮度接近（`PRICING_LAST_VERIFIED` 14日上限・`priceEffectiveUntil` 7日以内）があれば公式一次ソースを確認してから実装する。
 

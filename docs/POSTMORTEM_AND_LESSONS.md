@@ -12,7 +12,7 @@
 
 ---
 
-## 失敗パターンと機械化再発防止一覧（L-01 〜 L-33）
+## 失敗パターンと機械化再発防止一覧（L-01 〜 L-34）
 
 | ID | 発生し得る失敗・過去の教訓 | 根本原因 | 機械的再発防止策（実装済みゲート） |
 | :--- | :--- | :--- | :--- |
@@ -49,5 +49,6 @@
 | **L-31** | 2026-12-07〜08、日次と週次の定期タスクが同じ作業フォルダで同時に動き、週次側の開始時に日次側の未コミット変更が14件あった（気づいて隔離したため被害なし）。また並行して作られた PR #116 と #117 が、別々の教訓に同じ番号 L-28 を付けた | 定期タスクは互いの存在を知らずに同じフォルダで起動する。PCのスリープで日次が長引くと、時刻をずらしていても重なる。教訓番号は各ブランチが「最後の番号＋1」で決めており、重複の検査もなかった | `[Tier B: Harness/CLI]` ① `scripts/ops_github.mjs` の `status` に `local_workspace` を追加し、未コミット変更があれば `git worktree add` での隔離を警告（警告のみで、同時作業そのものは防げない。変更ゼロの着手直後は検知できない）。② `scripts/audit-org-memory.mjs` の `auditPostmortemClassification` が教訓番号の重複を失敗させる。③ `tests/unit/audit-production.test.ts`・`tests/unit/audit-org-memory.test.ts` で検証。④ 別の作業フォルダでローカルガードが働かなかった問題は、`scripts/hooks/pre-tool-guard.mjs` がコマンドの実際の対象フォルダとブランチを見て判定するよう直し、実物の worktree を使う `tests/unit/harness-worktree-guard.test.ts` で検証（Issue #119・2026-12-08 人間承認の案A） |
 | **L-32** | 2026-12-08、本番リリース後の実ブラウザ確認で、全16ページに Cloudflare Web Analytics の計測スクリプトが差し込まれていると分かった。#102 で「使わない」と決め、`/privacy/` にも載せていない機能だった。CSP が遮断していたため送信は0件だが、広告ページの CSP を緩めた時点で動き出すところだった | Cloudflare が配信時に差し込む機能で、リポジトリにもビルド結果にも痕跡がない。ブラウザと同じ `Accept: text/html` を送らないと差し込まれないため、`curl` や既定の `fetch` による本番確認でも見えなかった。「オフのまま」という決定も、実測で確かめていなかった | `[Tier B: Harness/CLI]` ① `scripts/audit-production.mjs` がブラウザと同じ `Accept` でページを取得し、想定外の外部スクリプトを検出する（許可は AdSense と GA4 の2ホストのみ）。② `tests/unit/audit-production.test.ts` で検証。管理画面側の停止は Issue #123 |
 | **L-33** | 2026-12-05 に人間の承認を得た CSP の方式（Pages Functions で nonce を付与・#94 案2-A）が、実装直前の確認で、本番では動かないと分かった。承認を取り直すことになった | `ADR-002` の「Cloudflare Pages」という記述を信じ、実際の配信構成（`wrangler.jsonc` と CI の `Workers Builds`）を確かめずに選択肢を作った。さらに Workers の `_headers` はパスの並び順で適用され、記載順を前提にした最初の実装ではトップの CSP が二重になった | `[Tier A: Code/Test]` ① `docs/ADR/ADR-002-tech-security-architecture.md` §3 で配信構成を Workers に訂正。② `tests/e2e/support/headers.ts` が Workers の適用順を再現し、`tests/unit/ads-csp.test.ts` で二重付与を検出する |
+| **L-34** | 2026-12-08、人間が #115 に貼った回答（Search Console の対象URL4件）を AI が見落とし、#118 で同じ依頼を繰り返した。人間の指摘で判明した（Issue #125） | `ops:status` が最新コメントを表示するのは人間の待ち行列（`owner:human` と `status:blocked-by-human`）だけで、#115 は `owner:ai` + `status:ready` だったため回答が出力に現れなかった。さらに同じお願いを #115 と #118 の2か所に書き、回答先が分かれた | `[Tier B: Harness/CLI]` ① `scripts/ops_github.mjs` の `status` が、オープン中の信頼済み Issue すべてのコメントを取得し、72時間以内に付いたものを `recent_trusted_comments` に新しい順で表示する（ラベルを問わない。AI と人間は同じアカウントなので投稿者で区別せず、`github-actions[bot]` の通知は除外。外部コメントは従来どおり隔離・L-12）。`open_ai_issues` にも最新コメントを付けた。② `tests/unit/ops-github-recent-comments.test.ts` で #115 と同じ状況・期限切れ・Bot 通知・外部コメントを検証。③ お願いを書く Issue を1つに絞る手順を `daily-ops` スキルへ追記（文章ルールのみで機械強制はしない） |
 
 
