@@ -10,7 +10,10 @@ import {
   computeBenchmarkComparison,
   estimateTokens,
   exportCostComparisonCsv,
+  pickRecommendations,
   resolveEffectiveModelPrice,
+  sortCostRows,
+  type ModelCostRow,
 } from '../llm-cost'
 
 const RETIRED_IDS = new Set([
@@ -241,5 +244,94 @@ describe('llm-cost', () => {
     const codingComp = computeBenchmarkComparison(rows, 'coding')
     expect(codingComp.measured.some((p) => p.row.id === 'custom-model')).toBe(true)
     expect(codingComp.unmeasured).toHaveLength(0)
+  })
+})
+
+function fakeRow(id: string, monthlyJpy: number, overall: number | null, perRequestUsd = monthlyJpy / 1000): ModelCostRow {
+  return {
+    id,
+    provider: 'OpenAI',
+    name: id,
+    tier: 'standard',
+    releasedAt: '2026-01-01',
+    inputPerMillionUsd: 1,
+    outputPerMillionUsd: 1,
+    cachedInputPerMillionUsd: 1,
+    perRequestUsd,
+    monthlyUsd: monthlyJpy / 150,
+    monthlyJpy,
+    batchApplied: false,
+    benchmarks: { overall, coding: null },
+    sourceUrl: 'https://example.invalid/',
+    notes: '',
+  } as ModelCostRow
+}
+
+describe('pickRecommendations (#90)', () => {
+  // 月額 100 / 300 / 1000 / 5000 円、スコア 40 / 60 / 55 / 90 → パレートは a, b, d
+  const rows = [
+    fakeRow('a', 100, 40),
+    fakeRow('b', 300, 60),
+    fakeRow('c', 1000, 55),
+    fakeRow('d', 5000, 90),
+    fakeRow('u', 50, null),
+  ]
+  const comp = computeBenchmarkComparison(rows, 'overall')
+
+  it('picks the cheapest row even when it has no score, and the top scorer', () => {
+    const rec = pickRecommendations(rows, comp, null)
+    expect(rec.cheapest?.id).toBe('u')
+    expect(rec.topPerformer?.row.id).toBe('d')
+    expect(rec.budgetStatus).toBe('no-budget')
+    expect(rec.bestWithinBudget).toBeNull()
+  })
+
+  it('treats an exact-budget model as within budget', () => {
+    const rec = pickRecommendations(rows, comp, 300)
+    expect(rec.budgetStatus).toBe('found')
+    expect(rec.bestWithinBudget?.row.id).toBe('b')
+  })
+
+  it('never picks a dominated (non-Pareto) model', () => {
+    const rec = pickRecommendations(rows, comp, 1000)
+    expect(rec.bestWithinBudget?.row.id).toBe('b')
+  })
+
+  it('reports when every scored model exceeds the budget', () => {
+    const rec = pickRecommendations(rows, comp, 99)
+    expect(rec.budgetStatus).toBe('none-within-budget')
+    expect(rec.bestWithinBudget).toBeNull()
+  })
+
+  it('treats zero, negative and NaN budgets as no budget', () => {
+    for (const b of [0, -5, Number.NaN]) {
+      expect(pickRecommendations(rows, comp, b).budgetStatus).toBe('no-budget')
+    }
+  })
+
+  it('returns nulls for empty input', () => {
+    const rec = pickRecommendations([], { measured: [], paretoFrontier: [] }, 1000)
+    expect(rec.cheapest).toBeNull()
+    expect(rec.topPerformer).toBeNull()
+    expect(rec.budgetStatus).toBe('none-within-budget')
+  })
+})
+
+describe('sortCostRows (#90)', () => {
+  const rows = [fakeRow('a', 300, 60), fakeRow('b', 100, null), fakeRow('c', 1000, 80)]
+
+  it('sorts by monthly cost both ways without mutating input', () => {
+    expect(sortCostRows(rows, 'monthly', 'asc', 'overall').map((r) => r.id)).toEqual(['b', 'a', 'c'])
+    expect(sortCostRows(rows, 'monthly', 'desc', 'overall').map((r) => r.id)).toEqual(['c', 'a', 'b'])
+    expect(rows.map((r) => r.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps unscored models last when sorting by score in either direction', () => {
+    expect(sortCostRows(rows, 'score', 'desc', 'overall').map((r) => r.id)).toEqual(['c', 'a', 'b'])
+    expect(sortCostRows(rows, 'score', 'asc', 'overall').map((r) => r.id)).toEqual(['a', 'c', 'b'])
+  })
+
+  it('sorts by per-request cost', () => {
+    expect(sortCostRows(rows, 'perRequest', 'asc', 'overall').map((r) => r.id)).toEqual(['b', 'a', 'c'])
   })
 })
