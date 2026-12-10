@@ -35,6 +35,7 @@ import {
   type CostTableSortKey,
   type SortDirection,
 } from '../../lib/tools/llm-cost'
+import { computeScatterLayout } from '../../lib/tools/llm-scatter-layout'
 
 const SAMPLE_JP_PROMPT = `あなたはBtoB SaaSのカスタマーサクセス担当です。以下の顧客からの問い合わせ履歴とエラーログを要約し、原因の仮説を3点、顧客向けの丁寧な一次返信メール案を日本語で作成してください。専門用語は噛み砕き、事実と推測を明確に分けて記述してください。`
 
@@ -171,15 +172,6 @@ function formatShortDate(isoDate: string): string {
   const [, month, day] = isoDate.split('-')
   if (!month || !day) return isoDate
   return `${Number(month)}/${Number(day)}`
-}
-
-function formatCompactJpy(jpy: number): string {
-  const rounded = Math.round(jpy)
-  if (rounded >= 10000) {
-    const man = rounded / 10000
-    return `${man >= 10 ? Math.round(man) : Number(man.toFixed(1))}万円`
-  }
-  return `${rounded.toLocaleString()}円`
 }
 
 function renderMarkerGlyph(
@@ -391,146 +383,29 @@ export default function LlmCostCalculator() {
     )
   }, [benchmarkData, selectedModelId])
 
-  const scatterLayout = useMemo(() => {
-    const pts = benchmarkData.measured
-    if (pts.length === 0) return null
+  const [scatterHost, setScatterHost] = useState<HTMLDivElement | null>(null)
+  const [scatterWidth, setScatterWidth] = useState(0)
 
-    const svgWidth = 640
-    const svgHeight = 330
-    const padLeft = 52
-    const padRight = 24
-    const padTop = 22
-    const padBottom = 46
-    const plotW = svgWidth - padLeft - padRight
-    const plotH = svgHeight - padTop - padBottom
-
-    const logValues = pts.map((p) => Math.log10(Math.max(1, p.row.monthlyJpy)))
-    const minLogRaw = Math.min(...logValues)
-    const maxLogRaw = Math.max(...logValues)
-    const logSpan = Math.max(0.6, maxLogRaw - minLogRaw)
-    const minLog = minLogRaw - logSpan * 0.08
-    const maxLog = maxLogRaw + logSpan * 0.08
-
-    const scores = pts.map((p) => p.score)
-    const minScore = Math.max(30, Math.floor((Math.min(...scores) - 6) / 10) * 10)
-    const maxScore = 100
-
-    const toX = (jpy: number) => {
-      const lv = Math.log10(Math.max(1, jpy))
-      return padLeft + ((lv - minLog) / (maxLog - minLog)) * plotW
+  useEffect(() => {
+    if (!scatterHost) return
+    // 枠の内側（padding を除いた実描画幅）を viewBox 幅にして、文字を実寸で描く
+    const measure = () => {
+      const style = window.getComputedStyle(scatterHost)
+      const inner =
+        scatterHost.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      setScatterWidth(Math.floor(inner))
     }
-    const toY = (score: number) => {
-      return padTop + ((maxScore - score) / (maxScore - minScore)) * plotH
-    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(scatterHost)
+    return () => observer.disconnect()
+  }, [scatterHost])
 
-    const xTicks: Array<{ jpy: number; x: number; label: string }> = []
-    const startPow = Math.floor(minLogRaw)
-    const endPow = Math.ceil(maxLogRaw)
-    for (let p = startPow; p <= endPow; p++) {
-      const val = Math.pow(10, p)
-      const x = toX(val)
-      if (x >= padLeft - 6 && x <= svgWidth - padRight + 6) {
-        xTicks.push({ jpy: val, x, label: formatCompactJpy(val) })
-      }
-    }
-    if (xTicks.length < 2) {
-      const minJpy = Math.max(1, Math.min(...pts.map((p) => p.row.monthlyJpy)))
-      const maxJpy = Math.max(minJpy + 10, Math.max(...pts.map((p) => p.row.monthlyJpy)))
-      xTicks.push(
-        { jpy: minJpy, x: toX(minJpy), label: formatCompactJpy(minJpy) },
-        { jpy: maxJpy, x: toX(maxJpy), label: formatCompactJpy(maxJpy) }
-      )
-    }
-
-    const yTicks: Array<{ score: number; y: number }> = []
-    for (let s = minScore; s <= maxScore; s += 10) {
-      yTicks.push({ score: s, y: toY(s) })
-    }
-
-    const mappedPointsBase = pts.map((pt, index) => ({
-      ...pt,
-      rankIndex: index + 1,
-      cx: toX(pt.row.monthlyJpy),
-      cy: toY(pt.score),
-    }))
-
-    // ラベル衝突防止（PC表示用の単純貪欲オフセット配置）
-    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
-    const mappedPoints = mappedPointsBase.map((pt) => {
-      const labelW = pt.row.name.length * 6.8 + 8
-      const labelH = 14
-      const preferLeft = pt.cx > svgWidth - padRight - labelW - 14
-      const candidates: Array<{
-        dx: number
-        dy: number
-        anchor: 'start' | 'middle' | 'end'
-      }> = [
-        { dx: preferLeft ? -10 : 10, dy: -8, anchor: preferLeft ? 'end' : 'start' },
-        { dx: preferLeft ? -10 : 10, dy: 14, anchor: preferLeft ? 'end' : 'start' },
-        { dx: preferLeft ? 10 : -10, dy: -8, anchor: preferLeft ? 'start' : 'end' },
-        { dx: 0, dy: -13, anchor: 'middle' },
-        { dx: 0, dy: 18, anchor: 'middle' },
-      ]
-
-      let chosen = candidates[0]
-      for (const cand of candidates) {
-        const lx = pt.cx + cand.dx
-        const ly = pt.cy + cand.dy
-        const x1 =
-          cand.anchor === 'end'
-            ? lx - labelW
-            : cand.anchor === 'middle'
-              ? lx - labelW / 2
-              : lx
-        const x2 = x1 + labelW
-        const y1 = ly - labelH + 3
-        const y2 = ly + 3
-
-        const outOfBounds =
-          x1 < padLeft + 2 ||
-          x2 > svgWidth - padRight + 8 ||
-          y1 < 6 ||
-          y2 > svgHeight - padBottom - 2
-        const collides = placedBoxes.some(
-          (b) => !(x2 < b.x1 || x1 > b.x2 || y2 < b.y1 || y1 > b.y2)
-        )
-        if (!outOfBounds && !collides) {
-          chosen = cand
-          if (pt.isParetoOptimal) {
-            placedBoxes.push({ x1, y1, x2, y2 })
-          }
-          break
-        }
-      }
-
-      return {
-        ...pt,
-        labelX: pt.cx + chosen.dx,
-        labelY: pt.cy + chosen.dy,
-        labelAnchor: chosen.anchor,
-      }
-    })
-
-    const frontierPath = mappedPoints
-      .filter((p) => p.isParetoOptimal)
-      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.cx.toFixed(1)} ${p.cy.toFixed(1)}`)
-      .join(' ')
-
-    return {
-      svgWidth,
-      svgHeight,
-      padLeft,
-      padRight,
-      padTop,
-      padBottom,
-      plotW,
-      plotH,
-      xTicks,
-      yTicks,
-      mappedPoints,
-      frontierPath,
-    }
-  }, [benchmarkData.measured])
+  const scatterLayout = useMemo(
+    () => computeScatterLayout(benchmarkData.measured, scatterWidth, activePoint?.row.id ?? null),
+    [benchmarkData.measured, scatterWidth, activePoint]
+  )
 
   const handleExportCsv = () => {
     const csv = exportCostComparisonCsv(filteredRows)
@@ -1170,8 +1045,12 @@ export default function LlmCostCalculator() {
             </div>
           </div>
 
-          {scatterLayout && (
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-2 sm:p-3">
+          <div
+            ref={setScatterHost}
+            data-testid="llm-scatter-host"
+            className="rounded-xl border border-slate-100 bg-slate-50/40 p-1 sm:p-3"
+          >
+            {scatterLayout && (
               <svg
                 data-testid="llm-pareto-svg"
                 viewBox={`0 0 ${scatterLayout.svgWidth} ${scatterLayout.svgHeight}`}
@@ -1181,40 +1060,40 @@ export default function LlmCostCalculator() {
               >
                 {/* グリッド線 (Y軸: スコア) */}
                 {scatterLayout.yTicks.map((yt) => (
-                  <g key={`y-${yt.score}`}>
+                  <g key={`y-${yt.value}`}>
                     <line
                       x1={scatterLayout.padLeft}
-                      y1={yt.y}
+                      y1={yt.pos}
                       x2={scatterLayout.svgWidth - scatterLayout.padRight}
-                      y2={yt.y}
+                      y2={yt.pos}
                       stroke="#e2e8f0"
-                      strokeDasharray={yt.score === 100 ? undefined : '3 3'}
+                      strokeDasharray={yt.value === 100 ? undefined : '3 3'}
                     />
                     <text
                       x={scatterLayout.padLeft - 8}
-                      y={yt.y + 4}
+                      y={yt.pos + 4}
                       textAnchor="end"
                       fontSize="11"
                       fill="#475569"
                     >
-                      {yt.score}
+                      {yt.label}
                     </text>
                   </g>
                 ))}
 
                 {/* グリッド線 (X軸: 対数月額円) */}
                 {scatterLayout.xTicks.map((xt, idx) => (
-                  <g key={`x-${xt.jpy}-${idx}`}>
+                  <g key={`x-${xt.value}-${idx}`}>
                     <line
-                      x1={xt.x}
+                      x1={xt.pos}
                       y1={scatterLayout.padTop}
-                      x2={xt.x}
+                      x2={xt.pos}
                       y2={scatterLayout.svgHeight - scatterLayout.padBottom}
                       stroke="#e2e8f0"
                       strokeDasharray="3 3"
                     />
                     <text
-                      x={xt.x}
+                      x={xt.pos}
                       y={scatterLayout.svgHeight - scatterLayout.padBottom + 16}
                       textAnchor="middle"
                       fontSize="11"
@@ -1234,18 +1113,18 @@ export default function LlmCostCalculator() {
                   fontWeight="600"
                   fill="#334155"
                 >
-                  あなたの試算条件での月額目安（円・対数スケール／左ほど安価）
+                  {scatterLayout.xAxisTitle}
                 </text>
                 <text
-                  x={14}
+                  x={12}
                   y={scatterLayout.padTop + scatterLayout.plotH / 2}
                   textAnchor="middle"
                   fontSize="11"
                   fontWeight="600"
                   fill="#334155"
-                  transform={`rotate(-90 14 ${scatterLayout.padTop + scatterLayout.plotH / 2})`}
+                  transform={`rotate(-90 12 ${scatterLayout.padTop + scatterLayout.plotH / 2})`}
                 >
-                  性能スコア (0-100)
+                  {scatterLayout.compact ? '性能スコア' : '性能スコア (0-100)'}
                 </text>
 
                 {/* パレート最適フロンティア折れ線 */}
@@ -1303,8 +1182,8 @@ export default function LlmCostCalculator() {
                         vis.color,
                         isSelected
                       )}
-                      {/* ラベル重なり防止のため、パレート最適または選択中モデルのみSVG上に白縁取りラベル表示 */}
-                      {(pt.isParetoOptimal || isSelected) && (
+                      {/* ラベル重なり防止のため、パレート最適（狭い画面では番号）と選択中モデルのみ白縁取りラベル表示 */}
+                      {(pt.isParetoOptimal || (isSelected && !scatterLayout.compact)) && (
                         <text
                           x={pt.labelX}
                           y={pt.labelY}
@@ -1315,17 +1194,17 @@ export default function LlmCostCalculator() {
                           stroke="#f8fafc"
                           strokeWidth={3}
                           paintOrder="stroke"
-                          className="hidden sm:block"
+                          data-testid="llm-scatter-label"
                         >
-                          {pt.row.name}
+                          {pt.labelText}
                         </text>
                       )}
                     </g>
                   )
                 })}
               </svg>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* 選択中モデル詳細カード */}
           {activePoint && (
@@ -1369,11 +1248,14 @@ export default function LlmCostCalculator() {
           {/* パレート最適モデル一覧（モバイルでも1タップで切替可能） */}
           <div>
             <p className="text-xs font-bold text-slate-700">
-              パレート最適モデル（コスト効率フロンティア・安い順）
+              パレート最適モデル（コスト効率フロンティア・安い順
+              {scatterLayout?.compact ? '。番号は図中の番号と対応' : ''}）
             </p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {benchmarkData.paretoFrontier.map((pt) => {
                 const isSelected = activePoint?.row.id === pt.row.id
+                const paretoNumber =
+                  scatterLayout?.mappedPoints.find((m) => m.row.id === pt.row.id)?.paretoNumber ?? null
                 return (
                   <button
                     key={pt.row.id}
@@ -1385,10 +1267,20 @@ export default function LlmCostCalculator() {
                         : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
-                    <div>
-                      <div className="font-bold text-slate-900">{pt.row.name}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {pt.row.provider} · {Math.round(pt.row.monthlyJpy).toLocaleString()}円/月
+                    <div className="flex items-center gap-2">
+                      {scatterLayout?.compact && paretoNumber !== null && (
+                        <span
+                          aria-label={`図中の番号 ${paretoNumber}`}
+                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-700 text-[11px] font-bold text-white"
+                        >
+                          {paretoNumber}
+                        </span>
+                      )}
+                      <div>
+                        <div className="font-bold text-slate-900">{pt.row.name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {pt.row.provider} · {Math.round(pt.row.monthlyJpy).toLocaleString()}円/月
+                        </div>
                       </div>
                     </div>
                     <div className="text-right font-mono tabular-nums">
