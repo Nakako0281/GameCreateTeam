@@ -22,40 +22,26 @@ const description =
           TemotoBoxでは、個人情報漏洩リスクを構造的に排除するため、サイト独自の送信フォームや顧客データベースを設置しておりません。不具合の報告や機能改善のご要望、著作権・プライバシーに関するお問い合わせは、以下の窓口よりお送りください。
         </p>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
-            <h2 class="text-base font-bold text-slate-900">
-              1. GitHub フィードバックフォーム
-            </h2>
-            <p class="mt-2 text-xs leading-relaxed text-slate-600">
-              不具合報告、改善要望、新ツールのアイデアは専用のGitHub Issueテンプレートから受け付けています。公開トラッカー上で修正状況をご確認いただけます。
-            </p>
-            <a
-              href={SITE_CONFIG.feedbackIssueUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="mt-4 inline-block rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-            >
-              不具合報告フォームを開く（GitHub）
-            </a>
-          </div>
-
-          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
-            <h2 class="text-base font-bold text-slate-900">
-              2. メールでのお問い合わせ
-            </h2>
-            <p class="mt-2 text-xs leading-relaxed text-slate-600">
-              非公開でのご連絡が必要な場合にご利用いただける専用メールアドレスを準備中です。公開後に本ページへ掲載いたします。
-            </p>
-            <p class="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
-              現在の状況: {SITE_CONFIG.contactEmailLabel}
-            </p>
-          </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+          <h2 class="text-base font-bold text-slate-900">
+            1. GitHub フィードバックフォーム
+          </h2>
+          <p class="mt-2 text-xs leading-relaxed text-slate-600">
+            不具合報告、改善要望、新ツールのアイデアは専用のGitHub Issueテンプレートから受け付けています。公開トラッカー上で修正状況をご確認いただけます。
+          </p>
+          <a
+            href={SITE_CONFIG.feedbackIssueUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="mt-4 inline-block rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+          >
+            不具合報告フォームを開く（GitHub）
+          </a>
         </div>
 
         <section class="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-5">
           <h2 class="text-base font-bold text-slate-900">
-            3. 不具合報告時にお知らせいただきたい情報
+            2. 不具合報告時にお知らせいただきたい情報
           </h2>
           <p class="text-xs leading-relaxed text-slate-600">
             ご利用中のブラウザ名（Chrome / Safari / Edge 等）・OS、発生したツールページ名、期待した動作と実際の結果、再現可能なダミー文字列をご記載いただくと、原因調査と修正が迅速に進みます。お寄せいただいたご要望は、ブラウザ完結・入力データ非送信の安全性を精査のうえ順次開発計画へ反映いたします（すべてのお問い合わせへの個別返信はお約束いたしかねます）。

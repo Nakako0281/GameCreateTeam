@@ -7,7 +7,6 @@ export const SITE_CONFIG = {
   repoIssuesUrl: 'https://github.com/Nakako0281/GameCreateTeam/issues',
   feedbackIssueUrl:
     'https://github.com/Nakako0281/GameCreateTeam/issues/new?template=user_feedback.md',
-  contactEmailLabel: '専用ドメイン公開後にメールアドレスを掲載予定（現在はGitHubフォームにて受付）',
   gaMeasurementId: (import.meta.env.PUBLIC_GA_ID || '').trim(),
   adsenseClientId: (import.meta.env.PUBLIC_ADSENSE_CLIENT || '').trim(),
   // AdSense サイト所有権確認用のパブリッシャーID（公開識別子・秘密情報ではない）。
