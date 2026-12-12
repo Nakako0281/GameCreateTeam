@@ -4,16 +4,13 @@ import { describe, expect, it } from 'vitest'
 import {
   BOARD_LABEL,
   BOARD_LABELS,
-  WEEKLY_LABELS,
   collectHumanTodos,
   findNewItems,
   jstDateString,
   parseBoardKeys,
   renderBoardBody,
   renderNotificationComment,
-  renderWeeklyBody,
   selectBoardIssue,
-  weeklyTitle,
 } from '../../scripts/human-todo-board.mjs'
 import { OWNER, REPO } from '../../scripts/ops_github.mjs'
 
@@ -134,23 +131,12 @@ describe('human to-do board rendering and diffing', () => {
   })
 })
 
-describe('weekly data sharing issue (#102: Saturdays, 3 minutes)', () => {
-  it('uses the JST date and a planned, human-owned label set', () => {
+describe('board labels and dates', () => {
+  it('uses the JST date and stays out of the autonomy KPI', () => {
     expect(jstDateString(Date.parse('2026-12-05T23:30:00Z'))).toBe('2026-12-06')
-    expect(weeklyTitle(Date.parse('2026-12-05T00:00:00Z'))).toBe(
-      '[Human] 週次データ共有 2026-12-05（土曜・3分）'
-    )
-    expect(WEEKLY_LABELS).toEqual(expect.arrayContaining(['owner:human', 'origin:planned']))
     // 定例タスクは自律度KPIの発見数へ混入させない
-    expect([...WEEKLY_LABELS, ...BOARD_LABELS].some((l) => l.startsWith('found-by:'))).toBe(false)
+    expect(BOARD_LABELS.some((l) => l.startsWith('found-by:'))).toBe(false)
     expect(BOARD_LABELS).toContain('origin:planned')
-  })
-
-  it('includes the copy-paste template', () => {
-    const body = renderWeeklyBody()
-    for (const field of ['表示回数:', 'クリック数:', '平均CTR:', '平均掲載順位:', '登録済みページ数:']) {
-      expect(body).toContain(field)
-    }
   })
 })
 
@@ -160,10 +146,9 @@ describe('human to-do board workflow wiring', () => {
     'utf-8'
   )
 
-  it('runs the weekly job on Saturday 09:00 JST and refreshes the board daily and on events', () => {
-    expect(wf).toContain("cron: '0 0 * * 6'")
-    expect(wf).toContain("github.event.schedule == '0 0 * * 6'")
-    expect(wf).toContain('node scripts/human-todo-board.mjs weekly')
+  it('refreshes the board daily and on events, without asking the human for weekly numbers', () => {
+    expect(wf).toContain("cron: '0 23 * * *'")
+    expect(wf).not.toContain('human-todo-board.mjs weekly')
     expect(wf).toContain('node scripts/human-todo-board.mjs board')
   })
 

@@ -12,7 +12,7 @@
 - **AdSense状態**: 審査待ち（2026-12-05 審査リクエスト済み。2026-12-10 に本番の `/ads.txt` と所有権確認 meta タグの配信を確認。2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は審査通過後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3 の手順で有効化）
 - **AI実行環境**: **Claude Code**（2026-12-05 に Gemini / Antigravity から全面移行・`ADR-006`）。入口は `CLAUDE.md`、細則 `.claude/rules/OPERATIONS.md`、メンバー `.claude/agents/`、スキル `.claude/skills/`、ハーネス `.claude/settings.json`。旧設定はタグ `archive/gemini-antigravity-v1` で保全。AI の定期実行は 2026-12-05 に Claude デスクトップアプリの定期タスクへ再登録済み（`autogrowth-daily-ops` 毎日 9:00 / `autogrowth-weekly-retro` 毎週月曜 10:00、Auto モード）
 - **本番の状態（2026-12-08 リリース後に実測）**: PR #122 で `main` へリリース済み（本番コミット 8c5b323）。全16ページで表示・CSP・canonical が正常、文字化け0件、`http://` は `https://` へ301転送。Cloudflare Web Analytics の自動差し込みは人間の設定で停止済み（#123 完了）。本番監査の検出は0件、実ブラウザでも外部通信0件。本番監査は `npm run audit:production` で行い、`ops:status` の `production_health` に表示する（L-30・L-32）。別の作業フォルダでもローカルガードが働くよう修正済み（#119・案A）。対象を特定できない `git commit` / `push` は人間確認になるので、フォルダは変数ではなく実際のパスで書く。来週の最優先3件は `docs/METRICS_LOG.md` の Week 4 を参照
-- **GA4 / GSC接続**: GSC 登録済み（2026-12-05 人間）。GA4 は #102 決定（案A）により #94 の CSP 対応＋同意管理（CMP / Consent Mode v2）が揃うまで保留。人間のデータ共有は毎週土曜・3分
+- **GA4 / GSC接続**: GSC 登録済み（2026-12-05 人間）。GA4 は #102 決定（案A）により #94 の CSP 対応＋同意管理（CMP / Consent Mode v2）が揃うまで保留。**2026-12-12 人間決定：毎週の貼り付けは廃止し、AI がアプリ内ブラウザで読み取る**（週次の `audit-and-evolve` で実施。初回の読み取りに成功: 表示53回・クリック2回・登録済み16ページ。ログイン切れのときだけ人間に頼む。定期タスクのセッションでログインが引き継がれるかは未確認）
 
 ---
 
@@ -48,7 +48,7 @@
 - **外部入力の信頼境界（`L-12`）**: `ops_github.mjs` は `OWNER`/`COLLABORATOR`/`MEMBER` と公式 `github-actions[bot]`（`type: Bot`）・同一リポPRのみを信頼し、外部Issue・外部コメント・フォークPRは隔離して本文/タイトルをデフォルト省略する。
 - **運用ルール刷新（`L-09` & 人間待ち3日ルール）**: タスク規模（Size S / M / L）と関連性に応じて1セッションあたり目安 3〜4pt を自律バッチ消化する **Adaptive Batching** 運用。ドキュメント専用PRは軽量検証（`audit:ci-parity` ＋ `audit:memory --docs-only`）で高速完了し、`owner:human` Issue の3日以上滞留時は分割案・代替案付きでリマインドする。
 - **ガバナンス ＆ 3層ハーネス（`ADR-005` / L-15 / #55 / #56）**: `.claude/settings.json` ＋ `scripts/hooks/`（`SessionStart` 乖離警告、`PreToolUse` の `main`/`dev` 直操作 `deny` ＆ 保護ファイル/`main` PR `ask`）、`ops_github.mjs`（`status` の `branch_sync`・`create-pr` の `main`/連鎖ガード・`ready-pr` の `.github/pull_request_template.md` 必須見出し/PC・モバイル自己受け入れ証跡/料金一次ソースURL検証）、`.github/workflows/ci.yml`（`base_ref=main` サーバーゲート）を標準装備。常時読み込みルールも純減完了（Issue #56 クローズ済み）。
-- **人間向けやることリスト（`L-25`）**: `.github/workflows/human-todo-board.yml` ＋ `scripts/human-todo-board.mjs` で、`github-actions[bot]` がピン留めIssue「[Human] あなたのやることリスト（自動更新）」（ラベル `type:todo-board`）を毎日08:00 JST・Issue/PRイベント時に更新し、新規項目のみ人間を @メンション通知。毎週土曜 09:00 JST に `[Human] 週次データ共有` Issue（#102 決定）を自動起票。
+- **人間向けやることリスト（`L-25`）**: `.github/workflows/human-todo-board.yml` ＋ `scripts/human-todo-board.mjs` で、`github-actions[bot]` がピン留めIssue「[Human] あなたのやることリスト（自動更新）」（ラベル `type:todo-board`）を毎日08:00 JST・Issue/PRイベント時に更新し、新規項目のみ人間を @メンション通知。週次データ共有 Issue の自動起票は 2026-12-12 に廃止（AI が読み取るため。`main` へのリリースまでは旧ワークフローが土曜に起票する。届いたら AI がクローズする）。
 - **人間の待ち行列の可視化（`L-24`）**: `ops:status` 先頭の `human_action_queue`（`summary.human_action_queue_total`）に、`owner:human` の人間タスク（`human_task`）と `owner:ai` + `status:blocked-by-human` の人間判断待ち（`decision_waiting`）を統合表示し、72時間滞留判定・最新コメント取得も同キューへ拡張。2026-12-05 時点のキュー: #102（GSC/GA4 計測方針）・#94（本番CSP方針、同日 `status:ready` ➔ `status:blocked-by-human` へ付け替え）。Tier 2 で停止する際は必ず `status:blocked-by-human` を付与すること。
 - **ブランチ同期状態（2026-12-05 更新）**: PR #110（リリース）・#111（Claude Code 移行）マージ後、`main` はリリースのマージ記録1件だけ先行（ファイル差分0）。L-27 によりこれは乖離扱いせず、同期PR不要のまま次のリリースPRを出せる。`ops:status` の `branch_sync.sync_kind` が `content_diverged` のときだけ Tier 2。以下は過去経緯: PR #99（`main ➔ dev` 同期）・PR #100（#75 保護WF統一）・PR #101（#93/#98/#97 UI修正）・PR #103（#95 PII強化＆ブラインドホールドアウト）・PR #104（#96 自律度KPI 4分類＆記事02帰属修正）が `dev` マージ完了済み（`main_ahead_by = 0`, `dev_ahead_by = 10`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
 - **クラウド実行環境の GitHub 接続（L-29）**: `ops_github.mjs` は `HTTPS_PROXY` があるとき、プロキシを使う設定で自分自身を1回だけ再実行する。ローカルPCの動作は変わらない。
@@ -71,10 +71,10 @@
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **本番リリース PR #131**（2026-12-12 人間が作成を了承）: マージ後に `npm run audit:production` と、`/contact/` から「準備中」の表記が消えたことを確認する。
+1. **週次データの自動読み取りを確認**: 次の `audit-and-evolve` で、アプリ内ブラウザのログインが引き継がれ、Search Console を読めるか確かめる。定期タスク `autogrowth-weekly-retro` の指示も同日に「計測と分析は AI が行う」へ更新済み。**2026-12-12 時点で日次・週次の定期タスクはどちらも停止中（手動実行のみ）**で、再開は人間の判断待ち。本番リリース PR #131 は 2026-12-12 にマージ済みで、本番監査16ページ問題0件・`/contact/` の「準備中」0件を確認した。
 2. **#94 Phase 2（案C）を審査通過後に有効化**（実装は PR #121 で本番反映済み・広告と GA4 は無効のまま）: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。機密性の高い5ツールには広告も GA4 も載せない（2026-12-08 決定）ため、その閲覧状況は GSC で見る。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。
 3. **#90 の続き**: 2026-12-12 人間決定により、自動更新は「差分を検知して Issue を起票」まで（コードの書き換えと PR の自動作成はしない。書き込み権限と鍵の管理を増やさないため。PC が止まっている間は修正PRが遅れる）。同日、`scripts/check-llm-pricing.mjs`（`npm run check:pricing`）と `.github/workflows/daily-pricing-check.yml`（毎日 07:40 JST）を PR 提出。**既定ブランチが `main` のため、毎日の実行は本番リリース後に始まる**。リリース後に手動実行し、GitHub Actions からも4社を読めることを確認する（手元では確認済み）。ツールが非公開の間はログに残すだけで起票しない。次は料金表の更新と再公開: 2026-12-12 の実測で、表の15モデルの現在の単価はすべて公式と一致。ただし `gemini-4-argon` は 12/15 に Gemini 4 Carbon へ自動転送されるので置き換え、`gpt-6.3-astra` などの追加を検討し、スコアの出典も確認する。
-- **2026-12-12 の日次確認**: 人間の新しい完了Issueは無し。チャットで4点の判断を得た（本番リリース・#90 の方式・旧ブランチの削除・公開方針）。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（L-27 により対応不要）。初回の週次データ共有（土曜 09:00 JST の自動起票）は、次回の日次で起票と回答を確認する。
+- **2026-12-12 の日次確認**: 人間の新しい完了Issueは無し。チャットで4点の判断を得た（本番リリース・#90 の方式・旧ブランチの削除・公開方針）。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（L-27 により対応不要）。週次データ共有は、AI がアプリ内ブラウザで読み取る方式へ変更した。
 - **2026-12-11 の日次確認**: 人間の新しい回答・完了Issueは無し（直近コメント3件はいずれも AI の報告）。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（L-27 により対応不要）。
 - **2026-12-10 の日次確認**: 人間の新しい回答・完了Issueは無し（直近コメント2件はいずれも AI の報告）。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（L-27 により対応不要）。`gh` CLI の認証が切れている（`ops_github.mjs` は動作）。
 - **2026-12-09 の日次確認**: 人間の新しい回答・完了Issueは無し。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（ファイル差分0・L-27 により対応不要）。
