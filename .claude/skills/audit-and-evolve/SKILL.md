@@ -20,7 +20,12 @@ description: 週次振り返りと自己進化スキル。直近1週間のPR・I
 2. **KPI・自律度・収益・AdSense進捗の分析**:
    - 目標（2027-02-20までに AdSense 月100円以上）および実験目標（自律度KPI改善）に対する現在地を評価する。
    - 週内に発生した不具合・改善Issueに `found-by:ai-judgment` / `found-by:ai-automation` / `found-by:human` / `found-by:external`（計画案件は `origin:planned`）が付与されているか確認し、`autonomy-report` の実測値を `docs/METRICS_LOG.md` の自律度KPIログへ記録する。
-   - GSC/GA4/AdSenseデータ（`docs/METRICS_LOG.md` または人間コメント経由で提供された値）がある場合は、「表示回数が多いのにCTRが低いページ」「順位4〜15位ページ」「離脱率」を抽出し、改善Issue（`owner:ai`）を作成する。
+   - **Search Console の数字は AI が読み取る（2026-12-12 人間決定・人間に貼り付けを頼まない）**: Claude アプリ内ブラウザで次を開き、`get_page_text` で読む。閲覧だけとし、設定変更・検証の開始・URL の送信はしない。
+     - 検索パフォーマンス（過去28日間。`breakdown=page` に変えるとページ別）: `https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Atemotobox.com&metrics=CLICKS%2CIMPRESSIONS%2CCTR%2CPOSITION&breakdown=query&num_of_days=28`
+     - インデックス登録: `https://search.google.com/search-console/index?resource_id=sc-domain%3Atemotobox.com`
+     - `docs/METRICS_LOG.md` の週次表へ、表示回数・クリック数・CTR・平均掲載順位・登録済みページ数・上位のページとクエリを記録する。アカウント名やメールアドレスは書かない。
+     - ログイン画面が出たら、数字を推測せず「未取得」と記録し、再ログインだけを人間に頼む。
+   - 読み取った GSC/GA4/AdSense データから、「表示回数が多いのにCTRが低いページ」「順位4〜15位ページ」「離脱率」を抽出し、改善Issue（`owner:ai`）を作成する。
    - まだデータ取得連携が未設定（またはドメイン購入前）の場合、先行してツール品質・解説独自性・内部リンク・機械監査を強化する。
 
 3. **「気をつけます」の禁止 → 機械チェック昇格 ＆ ルール棚卸し**:

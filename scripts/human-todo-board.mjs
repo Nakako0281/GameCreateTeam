@@ -5,15 +5,13 @@
  * AI は人間オーナーの GitHub アカウントで Issue / コメントを作成するため、GitHub は「自分自身の操作」として
  * 通知を出さない。そこで GitHub Actions（github-actions[bot]）が別アカウントとして
  *   - ピン留めIssue「やることリスト」を自動更新し、
- *   - 新しいやることが増えたときだけ @メンションで通知し、
- *   - 毎週土曜に週次データ共有Issueを起票する（#102 決定）。
+ *   - 新しいやることが増えたときだけ @メンションで通知する。
  *
  * 信頼境界（L-12）: 対象は信頼済み作成者の Issue / 同一リポの PR のみ。転記するのはタイトルと番号だけで、
  * 本文やコメントは転記しない。
  *
  * Usage:
  *   node scripts/human-todo-board.mjs board    # ボード更新（新規項目があれば通知）
- *   node scripts/human-todo-board.mjs weekly   # 週次データ共有Issueを起票（同日分が無い場合のみ）
  */
 
 import path from 'node:path'
@@ -31,8 +29,6 @@ import {
 export const BOARD_LABEL = 'type:todo-board'
 export const BOARD_TITLE = '[Human] あなたのやることリスト（自動更新）'
 export const BOARD_LABELS = [BOARD_LABEL, 'origin:planned']
-export const WEEKLY_TITLE_PREFIX = '[Human] 週次データ共有'
-export const WEEKLY_LABELS = ['owner:human', 'type:seo-growth', 'origin:planned']
 
 const KEYS_MARKER_RE = /<!--\s*todo-keys:\s*([^>]*?)\s*-->/
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -187,34 +183,6 @@ export function selectBoardIssue(openIssues = []) {
   )
 }
 
-export function weeklyTitle(nowMs = Date.now()) {
-  return `${WEEKLY_TITLE_PREFIX} ${jstDateString(nowMs)}（土曜・3分）`
-}
-
-export function renderWeeklyBody() {
-  return [
-    '毎週土曜・3分のデータ共有です（#102 で決定）。下の書式で数字をコメントし、このIssueを Close してください。',
-    'AIが `docs/METRICS_LOG.md` に記録し、改善が必要なページを判断します。数字がほぼ0でも、そのまま0と書いて Close してOKです。',
-    '',
-    '### 手順（Google Search Console）',
-    '1. https://search.google.com/search-console を開き、プロパティ `temotobox.com` を選ぶ',
-    '2. 左メニュー「検索パフォーマンス」を開き、期間を「過去28日間」にする',
-    '3. 上部の4つの数字と、「クエリ」タブの上位3件を書き写す',
-    '4. 左メニュー「ページ」（インデックス作成）で「登録済み」の数を書き写す',
-    '',
-    '### コメントの書式（コピーして数字を埋める）',
-    '```text',
-    '表示回数:',
-    'クリック数:',
-    '平均CTR:',
-    '平均掲載順位:',
-    '登録済みページ数:',
-    '上位クエリ（最大3件）:',
-    '気づいたこと（任意）:',
-    '```',
-  ].join('\n')
-}
-
 async function fetchOpenState() {
   const [openIssues, pulls] = await Promise.all([
     githubRequest('/issues?state=open&per_page=100'),
@@ -273,24 +241,6 @@ export async function runBoard(nowMs = Date.now()) {
   )
 }
 
-export async function runWeekly(nowMs = Date.now()) {
-  const title = weeklyTitle(nowMs)
-  const openIssues = await githubRequest('/issues?state=open&per_page=100')
-  const exists = openIssues.some(
-    (i) => !i.pull_request && isTrustedAuthor(i) && i.title === title
-  )
-  if (exists) {
-    console.log(`[todo-board] Weekly issue already exists: ${title}`)
-    return
-  }
-  const issue = await githubRequest('/issues', 'POST', {
-    title,
-    body: renderWeeklyBody(),
-    labels: WEEKLY_LABELS,
-  })
-  console.log(`[todo-board] Created weekly issue #${issue.number}`)
-}
-
 function isDirectExecution() {
   if (!process.argv[1]) return false
   const selfPath = path.resolve(fileURLToPath(import.meta.url))
@@ -301,13 +251,11 @@ function isDirectExecution() {
 }
 
 if (isDirectExecution()) {
-  const mode = process.argv[2]
-  const run = mode === 'weekly' ? runWeekly : mode === 'board' ? runBoard : null
-  if (!run) {
-    console.error('Usage: human-todo-board.mjs <board|weekly>')
+  if (process.argv[2] !== 'board') {
+    console.error('Usage: human-todo-board.mjs board')
     process.exit(1)
   }
-  run().catch((err) => {
+  runBoard().catch((err) => {
     console.error(err.message)
     process.exit(1)
   })
