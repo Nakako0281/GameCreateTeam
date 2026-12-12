@@ -1,0 +1,83 @@
+name: Daily LLM Pricing Diff Check
+
+# 公式料金ページと src/data/llm-pricing.ts の差分を毎日調べ、違えば AI 向け Issue を起票する（Issue #90・2026-12-12 人間決定）。
+# コードの書き換えと PR 作成は行わない。ツールが非公開（planned）の間は、ログに残すだけで起票しない。
+on:
+  schedule:
+    - cron: '40 22 * * *' # Every day 07:40 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: daily-pricing-check
+
+jobs:
+  pricing-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+
+      - name: Compare with official pricing pages
+        id: pricing
+        # 差分ありの終了コード1は正常な結果。出力が無いとき（スクリプト自体の異常）は最後の手順で失敗させる
+        continue-on-error: true
+        run: node scripts/check-llm-pricing.mjs
+
+      - name: Open AI Issue when the published table needs an update
+        if: steps.pricing.outputs.notify == 'true'
+        uses: actions/github-script@v7
+        env:
+          PRICING_REPORT: ${{ steps.pricing.outputs.report }}
+        with:
+          script: |
+            const titlePrefix = '[AI] LLM料金表と公式ページの差分を検知'
+            const TRUSTED_ASSOC = new Set(['OWNER', 'COLLABORATOR', 'MEMBER'])
+            const isTrusted = (i) =>
+              TRUSTED_ASSOC.has(String(i.author_association || '').toUpperCase()) ||
+              (i.user?.type === 'Bot' && i.user?.login === 'github-actions[bot]')
+
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'owner:ai',
+              per_page: 100,
+            })
+            if (openIssues.some((i) => !i.pull_request && isTrusted(i) && i.title.startsWith(titlePrefix))) {
+              core.info('An open issue already exists. Skipping.')
+              return
+            }
+
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `${titlePrefix} (${new Date().toISOString().slice(0, 10)})`,
+              body: [
+                process.env.PRICING_REPORT,
+                '',
+                '### 対応方法',
+                '1. `npm run check:pricing` で最新の差分を確認する（この Issue が開いている間、新しい差分は追記されません）。',
+                '2. 公式ページを開いて確かめ、`src/data/llm-pricing.ts` と `PRICING_LAST_VERIFIED` を更新するPRを作る。',
+                '3. 「確認できなかった提供元」がある場合は、`scripts/check-llm-pricing.mjs` の読み取りを直す。',
+                '',
+                `- Run URL: ${runUrl}`,
+              ].join('\n'),
+              labels: ['owner:ai', 'type:tool', 'status:ready', 'priority:p1', 'found-by:ai-automation'],
+            })
+
+      - name: Fail if the check itself did not finish
+        if: steps.pricing.outputs.status == ''
+        run: exit 1
