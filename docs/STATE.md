@@ -2,15 +2,16 @@
 
 > **単一真実（Single Source of Truth）**: 新しいチャットセッション・日次定例・週次振り返りは必ず本ファイルと `npm run ops:status` から開始すること。
 
-- **最終更新日**: 2026-12-08
+- **最終更新日**: 2026-12-11
 - **運用フェーズ**: `Phase 2 本番公開完了・Wave 3 全4ツール実装完遂（https://temotobox.com/ 本番10ツール稼働中＋11本目 regex-tester-jp PR提出）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
 - **テスト環境URL**: Cloudflare Workers / Pages（`*.workers.dev`・`*.pages.dev` ともに `X-Robots-Tag: noindex, nofollow` 保護済み、`PUBLIC_NOINDEX=true` でバナー・meta制御可）
 - **本番URL**: **`https://temotobox.com/`**（2026-11-30 に Cloudflare Registrar 購入・PR #92 本番マージ＆HTTP 200 OK / HSTS / CSP 疎通確認済み）
-- **AdSense状態**: サイト接続準備中（2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は審査通過後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3 の手順で有効化）
+- **AdSense状態**: 審査待ち（2026-12-05 審査リクエスト済み。2026-12-10 に本番の `/ads.txt` と所有権確認 meta タグの配信を確認。2026-12-05 人間がアカウント作成・パブリッシャーID `ca-pub-4827778511264098` 取得。広告スクリプトを読み込まない meta タグ＋`/ads.txt` で所有権確認 ➔ 人間が審査リクエスト。広告スクリプト本体（`PUBLIC_ADSENSE_CLIENT`）は審査通過後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3 の手順で有効化）
 - **AI実行環境**: **Claude Code**（2026-12-05 に Gemini / Antigravity から全面移行・`ADR-006`）。入口は `CLAUDE.md`、細則 `.claude/rules/OPERATIONS.md`、メンバー `.claude/agents/`、スキル `.claude/skills/`、ハーネス `.claude/settings.json`。旧設定はタグ `archive/gemini-antigravity-v1` で保全。AI の定期実行は 2026-12-05 に Claude デスクトップアプリの定期タスクへ再登録済み（`autogrowth-daily-ops` 毎日 9:00 / `autogrowth-weekly-retro` 毎週月曜 10:00、Auto モード）
+- **本番の状態（2026-12-08 リリース後に実測）**: PR #122 で `main` へリリース済み（本番コミット 8c5b323）。全16ページで表示・CSP・canonical が正常、文字化け0件、`http://` は `https://` へ301転送。Cloudflare Web Analytics の自動差し込みは人間の設定で停止済み（#123 完了）。本番監査の検出は0件、実ブラウザでも外部通信0件。本番監査は `npm run audit:production` で行い、`ops:status` の `production_health` に表示する（L-30・L-32）。別の作業フォルダでもローカルガードが働くよう修正済み（#119・案A）。対象を特定できない `git commit` / `push` は人間確認になるので、フォルダは変数ではなく実際のパスで書く。来週の最優先3件は `docs/METRICS_LOG.md` の Week 4 を参照
 - **GA4 / GSC接続**: GSC 登録済み（2026-12-05 人間）。GA4 は #102 決定（案A）により #94 の CSP 対応＋同意管理（CMP / Consent Mode v2）が揃うまで保留。人間のデータ共有は毎週土曜・3分
 
 ---
@@ -21,7 +22,7 @@
 | :--- | :--- | :---: | :--- |
 | トップページ | `/` | 強化済み (2026-12-02) | ファーストビュー即アクセス型レイアウト・`/#tools` 見出しアンカー＆ヘッダー高さ連動スクロール位置補正（#98）・モバイル2段スリムナビ（#93） |
 | Tool 1 | `/tools/ai-pii-masker/` | 強化済み (2026-12-03) | AI入力前・個人情報（PII）自動マスキング＆回答復元（電話番号表記ゆれ・`KEY=値`/JSON/DB URL秘密値・文脈氏名検出・独立ブラインドホールドアウト45件検証 [全体Strict 91.8%/Zero-Leak 93.8%/Precision 96.1%]・Chip UI／#95, #97, L-21, L-22） |
-| Tool 2 | `/tools/llm-cost-calculator/` | 一時非公開調整中 (#88, #90) | `status: 'planned'`・`_llm-cost-calculator.astro` へ退避しルーティング/Sitemap/日次鮮度アラート(#83)から分離済み。PC非依存のクラウド自動更新PR基盤＋UI全面再設計後に再公開（#90） |
+| Tool 2 | `/tools/llm-cost-calculator/` | 一時非公開調整中 (#88, #90) | `status: 'planned'`・`_llm-cost-calculator.astro` へ退避しルーティング/Sitemap/日次鮮度アラート(#83)から分離済み。2026-12-10 に UI 再設計スライス1（結論カード「最安・予算内で最も高性能・最高性能」、詳細条件の折りたたみ、表の列ソートとスマホ3列化、散布図のキーボード操作）を PR #128 で `dev` マージ。2026-12-11 にスライス2（散布図を表示幅どおりに描いてスマホでも文字を実寸11pxに、狭い画面ではパレート最適を番号ラベル化して一覧と対応、ラベルの重なり・マーカー被り0件を単体テストで固定）を PR 提出。棒グラフタブは残す。残りはクラウド自動更新PR基盤（#90） |
 | Tool 3 | `/tools/csv-encoding-fixer/` | 刷新済み (2026-11-22) | Excel CSV文字化け修復（Shift-JIS ⇔ UTF-8 BOM付）＆列マスキング（ドロップ対応単一枠化） |
 | Tool 4 | `/tools/image-exif-cleaner/` | 刷新済み (2026-11-22) | 画像 EXIF/GPS位置情報 完全削除＆WebP/JPG/PNG一括軽量化（ドロップ枠最上段配置・設定簡素化） |
 | Tool 5 | `/tools/pdf-redactor/` | 実装済み (2026-11-26) | PDF「真の墨消し（黒塗り/白塗り）」＆Info/XMPメタデータ完全削除（全ページ画像化・PII候補1クリック提案・処理後0文字/0件再検査証明） |
@@ -50,6 +51,7 @@
 - **人間向けやることリスト（`L-25`）**: `.github/workflows/human-todo-board.yml` ＋ `scripts/human-todo-board.mjs` で、`github-actions[bot]` がピン留めIssue「[Human] あなたのやることリスト（自動更新）」（ラベル `type:todo-board`）を毎日08:00 JST・Issue/PRイベント時に更新し、新規項目のみ人間を @メンション通知。毎週土曜 09:00 JST に `[Human] 週次データ共有` Issue（#102 決定）を自動起票。
 - **人間の待ち行列の可視化（`L-24`）**: `ops:status` 先頭の `human_action_queue`（`summary.human_action_queue_total`）に、`owner:human` の人間タスク（`human_task`）と `owner:ai` + `status:blocked-by-human` の人間判断待ち（`decision_waiting`）を統合表示し、72時間滞留判定・最新コメント取得も同キューへ拡張。2026-12-05 時点のキュー: #102（GSC/GA4 計測方針）・#94（本番CSP方針、同日 `status:ready` ➔ `status:blocked-by-human` へ付け替え）。Tier 2 で停止する際は必ず `status:blocked-by-human` を付与すること。
 - **ブランチ同期状態（2026-12-05 更新）**: PR #110（リリース）・#111（Claude Code 移行）マージ後、`main` はリリースのマージ記録1件だけ先行（ファイル差分0）。L-27 によりこれは乖離扱いせず、同期PR不要のまま次のリリースPRを出せる。`ops:status` の `branch_sync.sync_kind` が `content_diverged` のときだけ Tier 2。以下は過去経緯: PR #99（`main ➔ dev` 同期）・PR #100（#75 保護WF統一）・PR #101（#93/#98/#97 UI修正）・PR #103（#95 PII強化＆ブラインドホールドアウト）・PR #104（#96 自律度KPI 4分類＆記事02帰属修正）が `dev` マージ完了済み（`main_ahead_by = 0`, `dev_ahead_by = 10`）。また `ops:status` の `open_human_issues` に信頼済み最新コメント（`latest_trusted_comment`）を自動同梱し、人間からの日程連絡・質問の見落としを防止（`L-19`）。
+- **クラウド実行環境の GitHub 接続（L-29）**: `ops_github.mjs` は `HTTPS_PROXY` があるとき、プロキシを使う設定で自分自身を1回だけ再実行する。ローカルPCの動作は変わらない。
 - **Milestone 2 (`M1: Local MVP & 12 Tools`, 期限 2026-12-05)**:
   - Issue #32 `[Human] Cloudflare Pages テスト環境（*.pages.dev）実機確認 ＆ 独自ドメイン購入判断` (`owner:human`, **2026-12-02 クローズ完了**：`https://temotobox.com/` 本番公開・疎通完了)
   - Issue #68 `[Human] GitHub Branch Rulesets の設定` (`owner:human`, **2026-12-04 クローズ完了**)
@@ -62,16 +64,18 @@
 - **その他 AI運用・品質強化バックログ**:
   - クローズ済み: Issue #95（PR #103）、Issue #75（PR #100）、#93/#98/#97（PR #101）、#88/#83/#89/#79/#55/#56
   - クローズ済み（2026-12-06）: Issue #96（PR #104・自律度KPI 4分類／L-23）
-  - 残バックログ: Issue #90（`llm-cost-calculator` 再公開基盤＋UI全面再設計）、Issue #59（スライス2＝E2Eのツール別分割・axe 導入・本番文字化け修正を 2026-12-08 に PR 提出。残りは問い合わせ窓口・リポジトリ公開方針・改名・旧ブランチ削除の人間判断のみ）
+  - 残バックログ: Issue #90（`llm-cost-calculator` 再公開基盤＋UI全面再設計）、Issue #59（スライス2＝E2Eのツール別分割・axe 導入・本番文字化け修正を 2026-12-08 に PR 提出。2026-12-11 人間決定：問い合わせ窓口は残す（法的義務はなく AdSense 要件にも明記はないが、審査中に外さない）。同日 `/contact/` の「メール準備中」表記を削除（作成中ページと見られないため）。審査通過後に、メールアドレスを集めない匿名 Google フォームを GitHub Issue と併設する（フォーム作成は人間）。残りはリポジトリ公開方針・改名・旧ブランチ削除の人間判断）
 - **Milestone 4 (`M3: Growth PDCA, EN Expansion & 100 JPY/mo`, 期限 2027-02-20)**: 収益化・英語展開・週次PDCA目標。
 
 ---
 
 ## 3. 次セッションの実行プラン（Next Action）
 
-1. **本番の文字化け修正（L-28）を含む `dev ➔ main` リリース**: #59 スライス2 PR のマージ後、#114（CSP強化）とあわせてリリースPRの合意を人間に求める（本番4ページで文字化けが表示中・AdSense 審査中のため優先）。リリース後に `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-2 の本番目視確認を依頼する。
-2. **#94 Phase 2（案C）の PR マージ ➔ 審査通過後に有効化**: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。機密性の高い5ツールには広告も GA4 も載せない（2026-12-08 決定）ため、その閲覧状況は GSC で見る。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。「承認を求める前に実際の配信構成を確認していなかった」という教訓は、`docs/POSTMORTEM_AND_LESSONS.md` が PR #116・#120 と競合するため、両PRの整理後に追記する。
-3. **#115（Search Console「代替ページ（適切な canonical タグあり）」通知）**: 2026-12-08 実測で sitemap 全16URLは 200・canonical 一致。`http://temotobox.com/` が https へ転送されず 200 を返しており、これが代替ページ扱いの有力候補（対象URLは人間のレポート確認待ち）。対処は Cloudflare「常に HTTPS を使用」の有効化（人間の設定）。
-4. **PR #116（クラウド実行の `ops_github.mjs` プロキシ対応）**: 人間の意向により #117 を優先。残す場合は #117 マージ後に教訓番号を L-29 へ変え、`docs/` の競合を解消する。
-5. **残バックログ**: #90（クラウド自動更新PR基盤＋LLMツール再設計）。#59 の残りは人間判断待ち。
+1. **#125 の PR をマージ後に確認**: 2026-12-09 に PR 提出。マージ後は `ops:status` の `recent_trusted_comments`（ラベルを問わず72時間以内のコメント・Bot 通知は除外）を毎回読む。人間へのお願いは1つの Issue に絞る（L-34）。
+2. **#94 Phase 2（案C）を審査通過後に有効化**（実装は PR #121 で本番反映済み・広告と GA4 は無効のまま）: 手順は `LEGAL_AND_COMPLIANCE_CHECKLIST.md` §4-3、決定は `ADR-002` §3。有効化の前に同意管理（CMP）が必要。機密性の高い5ツールには広告も GA4 も載せない（2026-12-08 決定）ため、その閲覧状況は GSC で見る。GA4 は #102 案A により CMP / Consent Mode v2 完了後に標準PVのみで有効化する。
+3. **#90 の続き**: スライス2（散布図のスマホ対応）は 2026-12-11 に PR 提出。棒グラフタブは残す（全モデルのスコアの差を一目で比べられ、表の並べ替えとは役割が違う。消すと戻しにくいので、再公開後の利用状況を見てから判断）。次はクラウド自動更新PR基盤（`.github/workflows/` は保護対象のため、方式と費用を `owner:human` で相談してから単独スライス）と料金の一次ソース再確認を行い、再公開する。#59 の問い合わせ窓口は 2026-12-11 に決定済み（審査通過後に匿名 Google フォームを追加）。残る公開方針・改名・旧ブランチ削除は人間判断待ち。
+- **2026-12-11 の日次確認**: 人間の新しい回答・完了Issueは無し（直近コメント3件はいずれも AI の報告）。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（L-27 により対応不要）。
+- **2026-12-10 の日次確認**: 人間の新しい回答・完了Issueは無し（直近コメント2件はいずれも AI の報告）。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（L-27 により対応不要）。`gh` CLI の認証が切れている（`ops_github.mjs` は動作）。
+- **2026-12-09 の日次確認**: 人間の新しい回答・完了Issueは無し。本番監査は16ページ問題0件。`main` の先行はリリースのマージ記録2件のみ（ファイル差分0・L-27 により対応不要）。
+- **完了（2026-12-08）**: #115・#118（Search Console「代替ページ」通知）の原因は `http://` の未転送と確定し、人間の設定で解消。#119（別の作業フォルダでのローカルガード）は PR #124 で、#123（Web Analytics の停止）は人間の設定で完了。
 - **運用上の注意（2026-12-08）**: 12/7 の定期実行は PC がモダンスタンバイに入るたびに中断し、E2E が約12時間止まって見えた（起きている間は正常終了）。E2E が極端に長いときは、まずスリープ履歴（Kernel-Power 506/507）を確認する。

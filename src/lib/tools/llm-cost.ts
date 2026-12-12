@@ -359,3 +359,90 @@ export function exportCostComparisonCsv(rows: ModelCostRow[]): string {
   )
   return [header, ...lines].join('\r\n')
 }
+
+export type BudgetPickStatus = 'no-budget' | 'found' | 'none-within-budget'
+
+export interface LlmRecommendations {
+  /** 現在の条件で月額が最も安いモデル（性能スコアの有無を問わない） */
+  cheapest: ModelCostRow | null
+  /** 指定した評価軸のスコアが最も高いモデル（同点なら安い方） */
+  topPerformer: BenchmarkChartPoint | null
+  /** 月額予算（円）以内のパレート最適モデルのうち、最もスコアが高いもの */
+  bestWithinBudget: BenchmarkChartPoint | null
+  budgetStatus: BudgetPickStatus
+}
+
+/**
+ * 結論カード用に「最安」「予算内の最適」「最高性能」を選ぶ（Issue #90）。
+ * budgetJpy が null・0以下・非有限のときは予算未指定として扱う。
+ */
+export function pickRecommendations(
+  rows: ModelCostRow[],
+  comparison: { measured: BenchmarkChartPoint[]; paretoFrontier: BenchmarkChartPoint[] },
+  budgetJpy: number | null
+): LlmRecommendations {
+  const cheapest =
+    rows.length === 0
+      ? null
+      : rows.reduce((best, row) => (row.monthlyUsd < best.monthlyUsd ? row : best), rows[0])
+
+  const topPerformer =
+    comparison.measured.length === 0
+      ? null
+      : comparison.measured.reduce((best, pt) =>
+          pt.score > best.score ||
+          (pt.score === best.score && pt.row.monthlyUsd < best.row.monthlyUsd)
+            ? pt
+            : best
+        )
+
+  const hasBudget = budgetJpy !== null && Number.isFinite(budgetJpy) && budgetJpy > 0
+  if (!hasBudget) {
+    return { cheapest, topPerformer, bestWithinBudget: null, budgetStatus: 'no-budget' }
+  }
+
+  const withinBudget = comparison.paretoFrontier.filter(
+    (pt) => Math.round(pt.row.monthlyJpy) <= budgetJpy
+  )
+  if (withinBudget.length === 0) {
+    return { cheapest, topPerformer, bestWithinBudget: null, budgetStatus: 'none-within-budget' }
+  }
+  const bestWithinBudget = withinBudget.reduce((best, pt) =>
+    pt.score > best.score ||
+    (pt.score === best.score && pt.row.monthlyUsd < best.row.monthlyUsd)
+      ? pt
+      : best
+  )
+  return { cheapest, topPerformer, bestWithinBudget, budgetStatus: 'found' }
+}
+
+export type CostTableSortKey = 'monthly' | 'score' | 'perRequest'
+export type SortDirection = 'asc' | 'desc'
+
+/**
+ * 料金比較表の並べ替え（Issue #90）。元配列は変更しない。
+ * score でスコア未計測のモデルは、昇順・降順どちらでも末尾に置く。
+ */
+export function sortCostRows(
+  rows: ModelCostRow[],
+  key: CostTableSortKey,
+  direction: SortDirection,
+  metric: BenchmarkMetricKey
+): ModelCostRow[] {
+  const sign = direction === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    if (key === 'score') {
+      const sa = a.benchmarks[metric]
+      const sb = b.benchmarks[metric]
+      const ha = typeof sa === 'number' && Number.isFinite(sa)
+      const hb = typeof sb === 'number' && Number.isFinite(sb)
+      if (ha !== hb) return ha ? -1 : 1
+      if (ha && hb && sa !== sb) return ((sa as number) - (sb as number)) * sign
+      return a.monthlyUsd - b.monthlyUsd
+    }
+    const va = key === 'monthly' ? a.monthlyUsd : a.perRequestUsd
+    const vb = key === 'monthly' ? b.monthlyUsd : b.perRequestUsd
+    if (va !== vb) return (va - vb) * sign
+    return a.name.localeCompare(b.name)
+  })
+}

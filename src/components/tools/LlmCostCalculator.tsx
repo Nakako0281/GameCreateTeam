@@ -1,14 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Award,
   BarChart3,
   CalendarClock,
   Download,
   ExternalLink,
+  PiggyBank,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Table2,
   TrendingUp,
+  Trophy,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   DEFAULT_USD_TO_JPY,
@@ -23,7 +30,12 @@ import {
   computeBenchmarkComparison,
   estimateTokens,
   exportCostComparisonCsv,
+  pickRecommendations,
+  sortCostRows,
+  type CostTableSortKey,
+  type SortDirection,
 } from '../../lib/tools/llm-cost'
+import { computeScatterLayout } from '../../lib/tools/llm-scatter-layout'
 
 const SAMPLE_JP_PROMPT = `あなたはBtoB SaaSのカスタマーサクセス担当です。以下の顧客からの問い合わせ履歴とエラーログを要約し、原因の仮説を3点、顧客向けの丁寧な一次返信メール案を日本語で作成してください。専門用語は噛み砕き、事実と推測を明確に分けて記述してください。`
 
@@ -38,6 +50,53 @@ const PROVIDER_FILTERS: Array<{ value: 'ALL' | LlmProvider; label: string }> = [
 ]
 
 type ResultViewTab = 'table' | 'scatter' | 'bars'
+
+const RESULT_TABS: Array<{ value: ResultViewTab; label: string; icon: LucideIcon }> = [
+  { value: 'table', label: '料金テーブル', icon: Table2 },
+  { value: 'scatter', label: 'コスパ×性能マップ', icon: TrendingUp },
+  { value: 'bars', label: 'ベンチマーク棒グラフ', icon: BarChart3 },
+]
+
+interface TableSortState {
+  key: CostTableSortKey
+  direction: SortDirection
+}
+
+function SortableHeader({
+  label,
+  sortKey,
+  current,
+  onSort,
+  className = '',
+}: {
+  label: string
+  sortKey: CostTableSortKey
+  current: TableSortState
+  onSort: (key: CostTableSortKey) => void
+  className?: string
+}) {
+  const active = current.key === sortKey
+  const ariaSort = active ? (current.direction === 'asc' ? 'ascending' : 'descending') : 'none'
+  const Icon = !active ? ArrowUpDown : current.direction === 'asc' ? ArrowUp : ArrowDown
+  return (
+    <th scope="col" aria-sort={ariaSort} className={`px-3 py-1.5 sm:px-4 ${className}`}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={`inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-md text-left font-bold hover:text-sky-800 ${
+          active ? 'text-sky-900' : 'text-slate-700'
+        }`}
+      >
+        {label}
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </button>
+    </th>
+  )
+}
+
+function formatScore(score: number | null | undefined): string {
+  return typeof score === 'number' && Number.isFinite(score) ? score.toFixed(1) : '未計測'
+}
 
 const BENCHMARK_METRICS: Array<{
   key: BenchmarkMetricKey
@@ -113,15 +172,6 @@ function formatShortDate(isoDate: string): string {
   const [, month, day] = isoDate.split('-')
   if (!month || !day) return isoDate
   return `${Number(month)}/${Number(day)}`
-}
-
-function formatCompactJpy(jpy: number): string {
-  const rounded = Math.round(jpy)
-  if (rounded >= 10000) {
-    const man = rounded / 10000
-    return `${man >= 10 ? Math.round(man) : Number(man.toFixed(1))}万円`
-  }
-  return `${rounded.toLocaleString()}円`
 }
 
 function renderMarkerGlyph(
@@ -212,6 +262,8 @@ export default function LlmCostCalculator() {
   const [customBenchmarkOverall, setCustomBenchmarkOverall] = useState<string>('')
   const [customBenchmarkCoding, setCustomBenchmarkCoding] = useState<string>('')
   const [asOfDate, setAsOfDate] = useState(PRICING_LAST_VERIFIED)
+  const [budgetInput, setBudgetInput] = useState('')
+  const [tableSort, setTableSort] = useState<TableSortState>({ key: 'monthly', direction: 'asc' })
 
   useEffect(() => {
     const utcToday = new Date().toISOString().slice(0, 10)
@@ -292,6 +344,30 @@ export default function LlmCostCalculator() {
     [benchmarkData.measured]
   )
 
+  const recommendations = useMemo(() => {
+    const parsed = Number(budgetInput)
+    const budget = budgetInput.trim() === '' || !Number.isFinite(parsed) ? null : parsed
+    return pickRecommendations(filteredRows, benchmarkData, budget)
+  }, [filteredRows, benchmarkData, budgetInput])
+
+  const paretoIds = useMemo(
+    () => new Set(benchmarkData.paretoFrontier.map((p) => p.row.id)),
+    [benchmarkData.paretoFrontier]
+  )
+
+  const sortedTableRows = useMemo(
+    () => sortCostRows(filteredRows, tableSort.key, tableSort.direction, benchmarkMetric),
+    [filteredRows, tableSort, benchmarkMetric]
+  )
+
+  const handleSort = (key: CostTableSortKey) => {
+    setTableSort((prev) =>
+      prev.key === key
+        ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: key === 'score' ? 'desc' : 'asc' }
+    )
+  }
+
   const activeMetricMeta =
     BENCHMARK_METRICS.find((m) => m.key === benchmarkMetric) || BENCHMARK_METRICS[0]
 
@@ -307,146 +383,29 @@ export default function LlmCostCalculator() {
     )
   }, [benchmarkData, selectedModelId])
 
-  const scatterLayout = useMemo(() => {
-    const pts = benchmarkData.measured
-    if (pts.length === 0) return null
+  const [scatterHost, setScatterHost] = useState<HTMLDivElement | null>(null)
+  const [scatterWidth, setScatterWidth] = useState(0)
 
-    const svgWidth = 640
-    const svgHeight = 330
-    const padLeft = 52
-    const padRight = 24
-    const padTop = 22
-    const padBottom = 46
-    const plotW = svgWidth - padLeft - padRight
-    const plotH = svgHeight - padTop - padBottom
-
-    const logValues = pts.map((p) => Math.log10(Math.max(1, p.row.monthlyJpy)))
-    const minLogRaw = Math.min(...logValues)
-    const maxLogRaw = Math.max(...logValues)
-    const logSpan = Math.max(0.6, maxLogRaw - minLogRaw)
-    const minLog = minLogRaw - logSpan * 0.08
-    const maxLog = maxLogRaw + logSpan * 0.08
-
-    const scores = pts.map((p) => p.score)
-    const minScore = Math.max(30, Math.floor((Math.min(...scores) - 6) / 10) * 10)
-    const maxScore = 100
-
-    const toX = (jpy: number) => {
-      const lv = Math.log10(Math.max(1, jpy))
-      return padLeft + ((lv - minLog) / (maxLog - minLog)) * plotW
+  useEffect(() => {
+    if (!scatterHost) return
+    // 枠の内側（padding を除いた実描画幅）を viewBox 幅にして、文字を実寸で描く
+    const measure = () => {
+      const style = window.getComputedStyle(scatterHost)
+      const inner =
+        scatterHost.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      setScatterWidth(Math.floor(inner))
     }
-    const toY = (score: number) => {
-      return padTop + ((maxScore - score) / (maxScore - minScore)) * plotH
-    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(scatterHost)
+    return () => observer.disconnect()
+  }, [scatterHost])
 
-    const xTicks: Array<{ jpy: number; x: number; label: string }> = []
-    const startPow = Math.floor(minLogRaw)
-    const endPow = Math.ceil(maxLogRaw)
-    for (let p = startPow; p <= endPow; p++) {
-      const val = Math.pow(10, p)
-      const x = toX(val)
-      if (x >= padLeft - 6 && x <= svgWidth - padRight + 6) {
-        xTicks.push({ jpy: val, x, label: formatCompactJpy(val) })
-      }
-    }
-    if (xTicks.length < 2) {
-      const minJpy = Math.max(1, Math.min(...pts.map((p) => p.row.monthlyJpy)))
-      const maxJpy = Math.max(minJpy + 10, Math.max(...pts.map((p) => p.row.monthlyJpy)))
-      xTicks.push(
-        { jpy: minJpy, x: toX(minJpy), label: formatCompactJpy(minJpy) },
-        { jpy: maxJpy, x: toX(maxJpy), label: formatCompactJpy(maxJpy) }
-      )
-    }
-
-    const yTicks: Array<{ score: number; y: number }> = []
-    for (let s = minScore; s <= maxScore; s += 10) {
-      yTicks.push({ score: s, y: toY(s) })
-    }
-
-    const mappedPointsBase = pts.map((pt, index) => ({
-      ...pt,
-      rankIndex: index + 1,
-      cx: toX(pt.row.monthlyJpy),
-      cy: toY(pt.score),
-    }))
-
-    // ラベル衝突防止（PC表示用の単純貪欲オフセット配置）
-    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
-    const mappedPoints = mappedPointsBase.map((pt) => {
-      const labelW = pt.row.name.length * 6.8 + 8
-      const labelH = 14
-      const preferLeft = pt.cx > svgWidth - padRight - labelW - 14
-      const candidates: Array<{
-        dx: number
-        dy: number
-        anchor: 'start' | 'middle' | 'end'
-      }> = [
-        { dx: preferLeft ? -10 : 10, dy: -8, anchor: preferLeft ? 'end' : 'start' },
-        { dx: preferLeft ? -10 : 10, dy: 14, anchor: preferLeft ? 'end' : 'start' },
-        { dx: preferLeft ? 10 : -10, dy: -8, anchor: preferLeft ? 'start' : 'end' },
-        { dx: 0, dy: -13, anchor: 'middle' },
-        { dx: 0, dy: 18, anchor: 'middle' },
-      ]
-
-      let chosen = candidates[0]
-      for (const cand of candidates) {
-        const lx = pt.cx + cand.dx
-        const ly = pt.cy + cand.dy
-        const x1 =
-          cand.anchor === 'end'
-            ? lx - labelW
-            : cand.anchor === 'middle'
-              ? lx - labelW / 2
-              : lx
-        const x2 = x1 + labelW
-        const y1 = ly - labelH + 3
-        const y2 = ly + 3
-
-        const outOfBounds =
-          x1 < padLeft + 2 ||
-          x2 > svgWidth - padRight + 8 ||
-          y1 < 6 ||
-          y2 > svgHeight - padBottom - 2
-        const collides = placedBoxes.some(
-          (b) => !(x2 < b.x1 || x1 > b.x2 || y2 < b.y1 || y1 > b.y2)
-        )
-        if (!outOfBounds && !collides) {
-          chosen = cand
-          if (pt.isParetoOptimal) {
-            placedBoxes.push({ x1, y1, x2, y2 })
-          }
-          break
-        }
-      }
-
-      return {
-        ...pt,
-        labelX: pt.cx + chosen.dx,
-        labelY: pt.cy + chosen.dy,
-        labelAnchor: chosen.anchor,
-      }
-    })
-
-    const frontierPath = mappedPoints
-      .filter((p) => p.isParetoOptimal)
-      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.cx.toFixed(1)} ${p.cy.toFixed(1)}`)
-      .join(' ')
-
-    return {
-      svgWidth,
-      svgHeight,
-      padLeft,
-      padRight,
-      padTop,
-      padBottom,
-      plotW,
-      plotH,
-      xTicks,
-      yTicks,
-      mappedPoints,
-      frontierPath,
-    }
-  }, [benchmarkData.measured])
+  const scatterLayout = useMemo(
+    () => computeScatterLayout(benchmarkData.measured, scatterWidth, activePoint?.row.id ?? null),
+    [benchmarkData.measured, scatterWidth, activePoint]
+  )
 
   const handleExportCsv = () => {
     const csv = exportCostComparisonCsv(filteredRows)
@@ -508,332 +467,19 @@ export default function LlmCostCalculator() {
         </div>
       </div>
 
-      {/* プロンプト入力 & トークン内訳 */}
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <div>
-          <label
-            htmlFor="llm-prompt-input"
-            className="block text-xs font-bold text-slate-800"
-          >
-            入力プロンプト
-          </label>
-          <textarea
-            id="llm-prompt-input"
-            rows={4}
-            value={promptText}
-            onChange={(e) => setPromptText(e.target.value)}
-            placeholder="システムプロンプトや想定入力テキストを貼り付けてください..."
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 focus:border-sky-500 focus:outline-none"
-          />
-        </div>
-
-        <dl className="grid grid-cols-2 gap-2.5 self-start rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
-          <div className="rounded-lg bg-white p-2.5 ring-1 ring-slate-200/80">
-            <dt className="text-slate-500">推定トークン数</dt>
-            <dd
-              data-testid="effective-input-tokens"
-              className="mt-0.5 text-lg font-bold tabular-nums text-sky-800"
-            >
-              {effectiveInputTokens.toLocaleString()}
-            </dd>
-          </div>
-          <div className="rounded-lg bg-white p-2.5 ring-1 ring-slate-200/80">
-            <dt className="text-slate-500">総文字数</dt>
-            <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">
-              {tokenEstimate.totalChars.toLocaleString()}
-            </dd>
-          </div>
-          <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/80">
-            <dt className="text-slate-500">漢字 / かな</dt>
-            <dd className="mt-0.5 font-semibold tabular-nums text-slate-800">
-              {tokenEstimate.kanjiChars} / {tokenEstimate.kanaChars}
-            </dd>
-          </div>
-          <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/80">
-            <dt className="text-slate-500">半角英数</dt>
-            <dd className="mt-0.5 font-semibold tabular-nums text-slate-800">
-              {tokenEstimate.asciiChars}
-            </dd>
-          </div>
-        </dl>
-      </div>
-
-      {/* 条件パラメータ */}
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 sm:grid-cols-2 lg:grid-cols-5">
-        <div>
-          <label
-            htmlFor="override-tokens"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            入力トークン指定
-          </label>
-          <input
-            id="override-tokens"
-            type="number"
-            min={0}
-            value={overrideInputTokens}
-            onChange={(e) => setOverrideInputTokens(e.target.value)}
-            placeholder={`自動: ${tokenEstimate.estimatedTokens}`}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="output-tokens"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            出力トークン
-          </label>
-          <input
-            id="output-tokens"
-            type="number"
-            min={0}
-            value={outputTokens}
-            onChange={(e) => setOutputTokens(Math.max(0, Number(e.target.value) || 0))}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="monthly-requests"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            月間回数
-          </label>
-          <input
-            id="monthly-requests"
-            type="number"
-            min={1}
-            value={monthlyRequests}
-            onChange={(e) => setMonthlyRequests(Math.max(1, Number(e.target.value) || 1))}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="cache-hit-rate"
-            className="block text-xs font-semibold tabular-nums text-slate-700"
-          >
-            キャッシュ率: {cacheHitRate}%
-          </label>
-          <input
-            id="cache-hit-rate"
-            type="range"
-            min={0}
-            max={90}
-            step={10}
-            value={cacheHitRate}
-            onChange={(e) => setCacheHitRate(Number(e.target.value))}
-            className="mt-2.5 w-full accent-sky-700"
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="usd-jpy"
-            className="block text-xs font-semibold text-slate-700"
-          >
-            為替 (円/$)
-          </label>
-          <input
-            id="usd-jpy"
-            type="number"
-            min={50}
-            max={400}
-            value={usdToJpy}
-            onChange={(e) =>
-              setUsdToJpy(Math.max(50, Number(e.target.value) || DEFAULT_USD_TO_JPY))
-            }
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* オプション & プロバイダ絞り込み */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="group"
-          aria-label="プロバイダ絞り込み"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {PROVIDER_FILTERS.map((item) => {
-            const active = providerFilter === item.value
-            return (
-              <button
-                key={item.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setProviderFilter(item.value)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={useBatchApi}
-              onChange={(e) => setUseBatchApi(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-sky-700"
-            />
-            Batch API（50%割引・対応モデル）
-          </label>
-
-          <label className="inline-flex cursor-pointer items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={useCustomModel}
-              onChange={(e) => setUseCustomModel(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-sky-700"
-            />
-            カスタム比較
-          </label>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
-          >
-            <Download className="h-3.5 w-3.5" />
-            CSV出力
-          </button>
-        </div>
-      </div>
-
-      {useCustomModel && (
-        <div className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="lg:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700">モデル名</label>
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">入力 $/1M</label>
-            <input
-              type="number"
-              step="0.01"
-              min={0}
-              value={customInputPrice}
-              onChange={(e) => setCustomInputPrice(Math.max(0, Number(e.target.value) || 0))}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">出力 $/1M</label>
-            <input
-              type="number"
-              step="0.01"
-              min={0}
-              value={customOutputPrice}
-              onChange={(e) => setCustomOutputPrice(Math.max(0, Number(e.target.value) || 0))}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">キャッシュ $/1M</label>
-            <input
-              type="number"
-              step="0.01"
-              min={0}
-              value={customCachePrice}
-              onChange={(e) => setCustomCachePrice(Math.max(0, Number(e.target.value) || 0))}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              性能スコア (任意 1-100)
-            </label>
-            <input
-              type="number"
-              step="0.1"
-              min={1}
-              max={100}
-              placeholder="未指定"
-              value={
-                benchmarkMetric === 'coding'
-                  ? customBenchmarkCoding
-                  : customBenchmarkOverall
-              }
-              onChange={(e) => {
-                if (benchmarkMetric === 'coding') {
-                  setCustomBenchmarkCoding(e.target.value)
-                } else {
-                  setCustomBenchmarkOverall(e.target.value)
-                }
-              }}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* 結果表示ビュー切替タブ（Issue #79: 初期FVを圧迫せず1行で切替） */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 pb-2.5">
-        <div
-          role="tablist"
-          aria-label="比較ビュー切替"
-          className="inline-flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={resultTab === 'table'}
-            onClick={() => setResultTab('table')}
-            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              resultTab === 'table'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Table2 className="h-3.5 w-3.5" />
-            料金テーブル
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={resultTab === 'scatter'}
-            onClick={() => setResultTab('scatter')}
-            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              resultTab === 'scatter'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <TrendingUp className="h-3.5 w-3.5" />
-            コスパ×性能マップ
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={resultTab === 'bars'}
-            onClick={() => setResultTab('bars')}
-            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              resultTab === 'bars'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            ベンチマーク棒グラフ
-          </button>
-        </div>
-
-        {resultTab !== 'table' && (
+      {/* 結論カード（Issue #90: 初期FVで「最安・予算内の最適・最高性能」を3秒で把握） */}
+      <section
+        data-testid="llm-recommendations"
+        aria-labelledby="llm-recommendations-heading"
+        className="space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="llm-recommendations-heading" className="text-sm font-bold text-slate-900">
+            現在の条件での結論
+          </h3>
           <div
             role="group"
-            aria-label="ベンチマーク評価軸"
+            aria-label="性能の評価軸"
             className="flex flex-wrap items-center gap-1.5"
           >
             {BENCHMARK_METRICS.map((m) => {
@@ -844,83 +490,523 @@ export default function LlmCostCalculator() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setBenchmarkMetric(m.key)}
-                  className={`min-h-9 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold transition ${
                     active
                       ? 'bg-sky-700 text-white'
                       : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  {m.shortLabel}
+                  {m.shortLabel}で比較
                 </button>
               )
             })}
           </div>
-        )}
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <div
+            data-testid="rec-cheapest"
+            className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3"
+          >
+            <p className="flex items-center gap-1 text-xs font-bold text-emerald-900">
+              <PiggyBank className="h-3.5 w-3.5" aria-hidden="true" />
+              最安
+            </p>
+            {recommendations.cheapest ? (
+              <>
+                <p className="mt-1 text-sm font-bold text-slate-900">
+                  {recommendations.cheapest.name}
+                </p>
+                <p className="text-xs tabular-nums text-slate-700">
+                  月 {Math.round(recommendations.cheapest.monthlyJpy).toLocaleString()} 円
+                  <span className="text-slate-500">
+                    {' '}
+                    ・{activeMetricMeta.shortLabel}{' '}
+                    {formatScore(recommendations.cheapest.benchmarks[benchmarkMetric])}
+                  </span>
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-xs text-slate-600">対象モデルがありません</p>
+            )}
+          </div>
+
+          <div
+            data-testid="rec-budget"
+            className="rounded-xl border border-sky-200 bg-sky-50/50 p-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <p className="flex items-center gap-1 text-xs font-bold text-sky-900">
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                予算内で最も高性能
+              </p>
+              <label className="flex items-center gap-1 text-xs text-slate-700">
+                <span>予算 月</span>
+                <input
+                  id="llm-budget-jpy"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={budgetInput}
+                  onChange={(e) => setBudgetInput(e.target.value)}
+                  placeholder="例: 5000"
+                  aria-label="月額予算（円）"
+                  className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
+                />
+                <span>円</span>
+              </label>
+            </div>
+            {recommendations.budgetStatus === 'found' && recommendations.bestWithinBudget ? (
+              <>
+                <p className="mt-1 text-sm font-bold text-slate-900">
+                  {recommendations.bestWithinBudget.row.name}
+                </p>
+                <p className="text-xs tabular-nums text-slate-700">
+                  月 {Math.round(recommendations.bestWithinBudget.row.monthlyJpy).toLocaleString()} 円
+                  <span className="text-slate-500">
+                    {' '}
+                    ・{activeMetricMeta.shortLabel} {recommendations.bestWithinBudget.score.toFixed(1)}
+                  </span>
+                </p>
+              </>
+            ) : recommendations.budgetStatus === 'none-within-budget' ? (
+              <p className="mt-1 text-xs font-semibold text-amber-900">
+                予算内に該当するモデルはありません。予算か月間回数を見直してください。
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-600">
+                月額予算を入れると、その範囲で最も性能が高いモデルを表示します。
+              </p>
+            )}
+          </div>
+
+          <div
+            data-testid="rec-top"
+            className="rounded-xl border border-slate-200 bg-white p-3"
+          >
+            <p className="flex items-center gap-1 text-xs font-bold text-slate-800">
+              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+              最高性能
+            </p>
+            {recommendations.topPerformer ? (
+              <>
+                <p className="mt-1 text-sm font-bold text-slate-900">
+                  {recommendations.topPerformer.row.name}
+                </p>
+                <p className="text-xs tabular-nums text-slate-700">
+                  月 {Math.round(recommendations.topPerformer.row.monthlyJpy).toLocaleString()} 円
+                  <span className="text-slate-500">
+                    {' '}
+                    ・{activeMetricMeta.shortLabel} {recommendations.topPerformer.score.toFixed(1)}
+                  </span>
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-xs text-slate-600">性能スコアのあるモデルがありません</p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* プロンプト入力と主要条件（初期表示は最小限） */}
+      <div className="grid gap-3 lg:grid-cols-[1.6fr_1fr]">
+        <div>
+          <label
+            htmlFor="llm-prompt-input"
+            className="block text-xs font-bold text-slate-800"
+          >
+            入力プロンプト
+          </label>
+          <textarea
+            id="llm-prompt-input"
+            rows={3}
+            value={promptText}
+            onChange={(e) => setPromptText(e.target.value)}
+            placeholder="システムプロンプトや想定入力テキストを貼り付けてください..."
+            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 focus:border-sky-500 focus:outline-none"
+          />
+          <p className="mt-1 text-xs tabular-nums text-slate-600">
+            推定入力トークン{' '}
+            <strong data-testid="effective-input-tokens" className="text-sky-800">
+              {effectiveInputTokens.toLocaleString()}
+            </strong>
+            （{tokenEstimate.totalChars.toLocaleString()} 文字）
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 self-start">
+          <div>
+            <label
+              htmlFor="output-tokens"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              出力トークン/回
+            </label>
+            <input
+              id="output-tokens"
+              type="number"
+              min={0}
+              value={outputTokens}
+              onChange={(e) => setOutputTokens(Math.max(0, Number(e.target.value) || 0))}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="monthly-requests"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              月間回数
+            </label>
+            <input
+              id="monthly-requests"
+              type="number"
+              min={1}
+              value={monthlyRequests}
+              onChange={(e) => setMonthlyRequests(Math.max(1, Number(e.target.value) || 1))}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+        </div>
       </div>
 
-      {/* タブ1: 料金比較表 */}
+      {/* 詳細条件（入力トークン手入力・キャッシュ・為替・Batch・カスタム比較） */}
+      <details
+        data-testid="llm-advanced-options"
+        className="group rounded-xl border border-slate-200 bg-slate-50/50"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-800">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+            詳細条件（キャッシュ率 {cacheHitRate}%・為替 {usdToJpy}円/$
+            {useBatchApi ? '・Batch' : ''}
+            {useCustomModel ? '・カスタム比較' : ''}）
+          </span>
+          <span className="shrink-0 text-[11px] text-sky-700 group-open:hidden">開く</span>
+          <span className="hidden shrink-0 text-[11px] text-sky-700 group-open:inline">閉じる</span>
+        </summary>
+
+        <div className="space-y-3 border-t border-slate-200 p-3.5">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="override-tokens"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                入力トークンを手入力
+              </label>
+              <input
+                id="override-tokens"
+                type="number"
+                min={0}
+                value={overrideInputTokens}
+                onChange={(e) => setOverrideInputTokens(e.target.value)}
+                placeholder={`自動: ${tokenEstimate.estimatedTokens}`}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="cache-hit-rate"
+                className="block text-xs font-semibold tabular-nums text-slate-700"
+              >
+                キャッシュ率: {cacheHitRate}%
+              </label>
+              <input
+                id="cache-hit-rate"
+                type="range"
+                min={0}
+                max={90}
+                step={10}
+                value={cacheHitRate}
+                onChange={(e) => setCacheHitRate(Number(e.target.value))}
+                className="mt-2.5 w-full accent-sky-700"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="usd-jpy"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                為替 (円/$)
+              </label>
+              <input
+                id="usd-jpy"
+                type="number"
+                min={50}
+                max={400}
+                value={usdToJpy}
+                onChange={(e) =>
+                  setUsdToJpy(Math.max(50, Number(e.target.value) || DEFAULT_USD_TO_JPY))
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <p className="text-xs tabular-nums text-slate-600">
+            文字の内訳: 漢字 {tokenEstimate.kanjiChars} / かな {tokenEstimate.kanaChars} / 半角英数{' '}
+            {tokenEstimate.asciiChars}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={useBatchApi}
+                onChange={(e) => setUseBatchApi(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-700"
+              />
+              Batch API（50%割引・対応モデル）
+            </label>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={useCustomModel}
+                onChange={(e) => setUseCustomModel(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-700"
+              />
+              カスタムモデルを比較に追加
+            </label>
+          </div>
+
+          {useCustomModel && (
+            <div className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 sm:grid-cols-2 lg:grid-cols-6">
+              <div className="lg:col-span-2">
+                <label htmlFor="custom-model-name" className="block text-xs font-semibold text-slate-700">
+                  モデル名
+                </label>
+                <input
+                  id="custom-model-name"
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-input-price" className="block text-xs font-semibold text-slate-700">
+                  入力 $/1M
+                </label>
+                <input
+                  id="custom-input-price"
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={customInputPrice}
+                  onChange={(e) => setCustomInputPrice(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-output-price" className="block text-xs font-semibold text-slate-700">
+                  出力 $/1M
+                </label>
+                <input
+                  id="custom-output-price"
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={customOutputPrice}
+                  onChange={(e) => setCustomOutputPrice(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-cache-price" className="block text-xs font-semibold text-slate-700">
+                  キャッシュ $/1M
+                </label>
+                <input
+                  id="custom-cache-price"
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={customCachePrice}
+                  onChange={(e) => setCustomCachePrice(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="custom-benchmark" className="block text-xs font-semibold text-slate-700">
+                  {activeMetricMeta.shortLabel}（任意 1-100）
+                </label>
+                <input
+                  id="custom-benchmark"
+                  type="number"
+                  step="0.1"
+                  min={1}
+                  max={100}
+                  placeholder="未指定"
+                  value={
+                    benchmarkMetric === 'coding'
+                      ? customBenchmarkCoding
+                      : customBenchmarkOverall
+                  }
+                  onChange={(e) => {
+                    if (benchmarkMetric === 'coding') {
+                      setCustomBenchmarkCoding(e.target.value)
+                    } else {
+                      setCustomBenchmarkOverall(e.target.value)
+                    }
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
+
+      {/* 結果表示ビュー切替タブ ＋ プロバイダ絞り込み ＋ CSV */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 pb-2.5">
+        <div
+          role="tablist"
+          aria-label="比較ビュー切替"
+          className="inline-flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1"
+        >
+          {RESULT_TABS.map((tab) => {
+            const active = resultTab === tab.value
+            const Icon = tab.icon
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                id={`llm-tab-${tab.value}`}
+                aria-selected={active}
+                aria-controls={`llm-panel-${tab.value}`}
+                onClick={() => setResultTab(tab.value)}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label htmlFor="llm-provider-filter" className="text-xs font-semibold text-slate-700">
+            提供元
+          </label>
+          <select
+            id="llm-provider-filter"
+            value={providerFilter}
+            onChange={(e) => setProviderFilter(e.target.value as 'ALL' | LlmProvider)}
+            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+          >
+            {PROVIDER_FILTERS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            CSV出力
+          </button>
+        </div>
+      </div>
+
+      {/* タブ1: 料金比較表（列ソート対応・スマホは主要3列） */}
       {resultTab === 'table' && (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div
+          id="llm-panel-table"
+          role="tabpanel"
+          aria-labelledby="llm-tab-table"
+          className="overflow-x-auto rounded-xl border border-slate-200 bg-white"
+        >
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-xs font-bold text-slate-700">
               <tr>
-                <th className="px-4 py-2.5">モデル</th>
-                <th className="px-4 py-2.5">単価 (入/出 $/1M)</th>
-                <th className="px-4 py-2.5">性能 (総合/Code)</th>
-                <th className="px-4 py-2.5">1回 (USD)</th>
-                <th className="px-4 py-2.5">月額 (USD)</th>
-                <th className="px-4 py-2.5">月額目安 (円)</th>
-                <th className="px-4 py-2.5">注記</th>
+                <th scope="col" className="px-3 py-2.5 sm:px-4">モデル</th>
+                <th scope="col" className="hidden whitespace-nowrap px-4 py-2.5 sm:table-cell">単価 (入/出 $/1M)</th>
+                <SortableHeader
+                  label={activeMetricMeta.shortLabel}
+                  sortKey="score"
+                  current={tableSort}
+                  onSort={handleSort}
+                />
+                <SortableHeader
+                  label="1回 (USD)"
+                  sortKey="perRequest"
+                  current={tableSort}
+                  onSort={handleSort}
+                  className="hidden sm:table-cell"
+                />
+                <th scope="col" className="hidden whitespace-nowrap px-4 py-2.5 md:table-cell">月額 (USD)</th>
+                <SortableHeader
+                  label="月額 (円)"
+                  sortKey="monthly"
+                  current={tableSort}
+                  onSort={handleSort}
+                />
+                <th scope="col" className="hidden whitespace-nowrap px-4 py-2.5 lg:table-cell">注記</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-              {filteredRows.map((row, idx) => (
-                <tr key={row.id} className={idx === 0 ? 'bg-emerald-50/40' : ''}>
-                  <td className="px-4 py-2.5 font-semibold text-slate-900">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-medium text-slate-500">{row.provider}</span>
-                      <span>{row.name}</span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
-                        {row.releasedAt}
-                      </span>
-                      {idx === 0 && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                          最安
-                        </span>
+              {sortedTableRows.map((row) => {
+                const isCheapest = recommendations.cheapest?.id === row.id
+                const isPareto = paretoIds.has(row.id)
+                const score = row.benchmarks[benchmarkMetric]
+                return (
+                  <tr key={row.id} className={isCheapest ? 'bg-emerald-50/40' : ''}>
+                    <td className="px-3 py-2.5 font-semibold text-slate-900 sm:px-4">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-medium text-slate-500">{row.provider}</span>
+                        <span>{row.name}</span>
+                        {isCheapest && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            最安
+                          </span>
+                        )}
+                        {isPareto && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-900">
+                            <Award className="h-3 w-3" aria-hidden="true" />
+                            コスパ最適
+                          </span>
+                        )}
+                      </div>
+                      {(row.priceEffectiveUntil || row.batchApplied) && (
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-slate-600">
+                          {row.priceEffectiveUntil && (
+                            <span className="inline-flex items-center gap-0.5 text-amber-900">
+                              <CalendarClock className="h-3 w-3" aria-hidden="true" />
+                              導入価格 〜{formatShortDate(row.priceEffectiveUntil)}
+                            </span>
+                          )}
+                          {row.batchApplied && <span className="text-sky-800">Batch 50%OFF 適用</span>}
+                        </p>
                       )}
-                      {row.batchApplied && (
-                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
-                          Batch 50%OFF
-                        </span>
-                      )}
-                      {row.priceEffectiveUntil && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                          <CalendarClock className="h-3 w-3" />
-                          導入価格 〜{formatShortDate(row.priceEffectiveUntil)}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs tabular-nums text-slate-600">
-                    ${formatUsdRate(row.inputPerMillionUsd)} / ${formatUsdRate(row.outputPerMillionUsd)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs tabular-nums text-slate-700">
-                    {row.benchmarks.overall !== null
-                      ? `${row.benchmarks.overall.toFixed(1)} / ${row.benchmarks.coding !== null ? row.benchmarks.coding.toFixed(1) : '—'}`
-                      : '未計測'}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-mono tabular-nums text-slate-700">
-                    ${row.perRequestUsd.toFixed(5)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-mono font-semibold tabular-nums text-slate-900">
-                    ${row.monthlyUsd.toFixed(2)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-mono font-bold tabular-nums text-sky-900">
-                    {Math.round(row.monthlyJpy).toLocaleString()} 円
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-600">{row.notes}</td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 font-mono text-xs tabular-nums text-slate-600 sm:table-cell">
+                      ${formatUsdRate(row.inputPerMillionUsd)} / ${formatUsdRate(row.outputPerMillionUsd)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-slate-700 sm:px-4">
+                      {formatScore(score)}
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 font-mono tabular-nums text-slate-700 sm:table-cell">
+                      ${row.perRequestUsd.toFixed(5)}
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 font-mono font-semibold tabular-nums text-slate-900 md:table-cell">
+                      ${row.monthlyUsd.toFixed(2)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono font-bold tabular-nums text-sky-900 sm:px-4">
+                      {Math.round(row.monthlyJpy).toLocaleString()} 円
+                    </td>
+                    <td className="hidden px-4 py-2.5 text-xs text-slate-600 lg:table-cell">{row.notes}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -929,6 +1015,9 @@ export default function LlmCostCalculator() {
       {/* タブ2: コスパ × 性能散布図（対数コスト軸 ＋ パレート効率フロンティア） */}
       {resultTab === 'scatter' && (
         <div
+          id="llm-panel-scatter"
+          role="tabpanel"
+          aria-labelledby="llm-tab-scatter"
           data-testid="llm-scatter-panel"
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-4"
         >
@@ -956,51 +1045,55 @@ export default function LlmCostCalculator() {
             </div>
           </div>
 
-          {scatterLayout && (
-            <div className="rounded-xl border border-slate-100 bg-slate-50/40 p-2 sm:p-3">
+          <div
+            ref={setScatterHost}
+            data-testid="llm-scatter-host"
+            className="rounded-xl border border-slate-100 bg-slate-50/40 p-1 sm:p-3"
+          >
+            {scatterLayout && (
               <svg
                 data-testid="llm-pareto-svg"
                 viewBox={`0 0 ${scatterLayout.svgWidth} ${scatterLayout.svgHeight}`}
-                role="img"
+                role="group"
                 aria-label={`${activeMetricMeta.label} と試算月額料金の散布図`}
                 className="h-auto w-full select-none"
               >
                 {/* グリッド線 (Y軸: スコア) */}
                 {scatterLayout.yTicks.map((yt) => (
-                  <g key={`y-${yt.score}`}>
+                  <g key={`y-${yt.value}`}>
                     <line
                       x1={scatterLayout.padLeft}
-                      y1={yt.y}
+                      y1={yt.pos}
                       x2={scatterLayout.svgWidth - scatterLayout.padRight}
-                      y2={yt.y}
+                      y2={yt.pos}
                       stroke="#e2e8f0"
-                      strokeDasharray={yt.score === 100 ? undefined : '3 3'}
+                      strokeDasharray={yt.value === 100 ? undefined : '3 3'}
                     />
                     <text
                       x={scatterLayout.padLeft - 8}
-                      y={yt.y + 4}
+                      y={yt.pos + 4}
                       textAnchor="end"
                       fontSize="11"
                       fill="#475569"
                     >
-                      {yt.score}
+                      {yt.label}
                     </text>
                   </g>
                 ))}
 
                 {/* グリッド線 (X軸: 対数月額円) */}
                 {scatterLayout.xTicks.map((xt, idx) => (
-                  <g key={`x-${xt.jpy}-${idx}`}>
+                  <g key={`x-${xt.value}-${idx}`}>
                     <line
-                      x1={xt.x}
+                      x1={xt.pos}
                       y1={scatterLayout.padTop}
-                      x2={xt.x}
+                      x2={xt.pos}
                       y2={scatterLayout.svgHeight - scatterLayout.padBottom}
                       stroke="#e2e8f0"
                       strokeDasharray="3 3"
                     />
                     <text
-                      x={xt.x}
+                      x={xt.pos}
                       y={scatterLayout.svgHeight - scatterLayout.padBottom + 16}
                       textAnchor="middle"
                       fontSize="11"
@@ -1020,18 +1113,18 @@ export default function LlmCostCalculator() {
                   fontWeight="600"
                   fill="#334155"
                 >
-                  あなたの試算条件での月額目安（円・対数スケール／左ほど安価）
+                  {scatterLayout.xAxisTitle}
                 </text>
                 <text
-                  x={14}
+                  x={12}
                   y={scatterLayout.padTop + scatterLayout.plotH / 2}
                   textAnchor="middle"
                   fontSize="11"
                   fontWeight="600"
                   fill="#334155"
-                  transform={`rotate(-90 14 ${scatterLayout.padTop + scatterLayout.plotH / 2})`}
+                  transform={`rotate(-90 12 ${scatterLayout.padTop + scatterLayout.plotH / 2})`}
                 >
-                  性能スコア (0-100)
+                  {scatterLayout.compact ? '性能スコア' : '性能スコア (0-100)'}
                 </text>
 
                 {/* パレート最適フロンティア折れ線 */}
@@ -1052,8 +1145,18 @@ export default function LlmCostCalculator() {
                   return (
                     <g
                       key={pt.row.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      aria-label={`${pt.row.name}（${pt.row.provider}）${activeMetricMeta.shortLabel} ${pt.score.toFixed(1)}・月額 ${Math.round(pt.row.monthlyJpy).toLocaleString()}円`}
                       className="cursor-pointer"
                       onClick={() => setSelectedModelId(pt.row.id)}
+                      onKeyDown={(e: KeyboardEvent<SVGGElement>) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setSelectedModelId(pt.row.id)
+                        }
+                      }}
                     >
                       <title>
                         {`${pt.row.name} (${pt.row.provider}) — スコア: ${pt.score.toFixed(1)} / 月額: ${Math.round(pt.row.monthlyJpy).toLocaleString()}円`}
@@ -1079,8 +1182,8 @@ export default function LlmCostCalculator() {
                         vis.color,
                         isSelected
                       )}
-                      {/* ラベル重なり防止のため、パレート最適または選択中モデルのみSVG上に白縁取りラベル表示 */}
-                      {(pt.isParetoOptimal || isSelected) && (
+                      {/* ラベル重なり防止のため、パレート最適（狭い画面では番号）と選択中モデルのみ白縁取りラベル表示 */}
+                      {(pt.isParetoOptimal || (isSelected && !scatterLayout.compact)) && (
                         <text
                           x={pt.labelX}
                           y={pt.labelY}
@@ -1091,17 +1194,17 @@ export default function LlmCostCalculator() {
                           stroke="#f8fafc"
                           strokeWidth={3}
                           paintOrder="stroke"
-                          className="hidden sm:block"
+                          data-testid="llm-scatter-label"
                         >
-                          {pt.row.name}
+                          {pt.labelText}
                         </text>
                       )}
                     </g>
                   )
                 })}
               </svg>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* 選択中モデル詳細カード */}
           {activePoint && (
@@ -1145,11 +1248,14 @@ export default function LlmCostCalculator() {
           {/* パレート最適モデル一覧（モバイルでも1タップで切替可能） */}
           <div>
             <p className="text-xs font-bold text-slate-700">
-              パレート最適モデル（コスト効率フロンティア・安い順）
+              パレート最適モデル（コスト効率フロンティア・安い順
+              {scatterLayout?.compact ? '。番号は図中の番号と対応' : ''}）
             </p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {benchmarkData.paretoFrontier.map((pt) => {
                 const isSelected = activePoint?.row.id === pt.row.id
+                const paretoNumber =
+                  scatterLayout?.mappedPoints.find((m) => m.row.id === pt.row.id)?.paretoNumber ?? null
                 return (
                   <button
                     key={pt.row.id}
@@ -1161,10 +1267,20 @@ export default function LlmCostCalculator() {
                         : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
-                    <div>
-                      <div className="font-bold text-slate-900">{pt.row.name}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {pt.row.provider} · {Math.round(pt.row.monthlyJpy).toLocaleString()}円/月
+                    <div className="flex items-center gap-2">
+                      {scatterLayout?.compact && paretoNumber !== null && (
+                        <span
+                          aria-label={`図中の番号 ${paretoNumber}`}
+                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-700 text-[11px] font-bold text-white"
+                        >
+                          {paretoNumber}
+                        </span>
+                      )}
+                      <div>
+                        <div className="font-bold text-slate-900">{pt.row.name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {pt.row.provider} · {Math.round(pt.row.monthlyJpy).toLocaleString()}円/月
+                        </div>
                       </div>
                     </div>
                     <div className="text-right font-mono tabular-nums">
@@ -1190,6 +1306,9 @@ export default function LlmCostCalculator() {
       {/* タブ3: ベンチマーク横棒グラフ比較（390pxスマホでも文字潰れゼロ） */}
       {resultTab === 'bars' && (
         <div
+          id="llm-panel-bars"
+          role="tabpanel"
+          aria-labelledby="llm-tab-bars"
           data-testid="llm-bars-panel"
           className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
         >
