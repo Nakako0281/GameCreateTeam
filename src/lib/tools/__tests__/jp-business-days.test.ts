@@ -5,6 +5,7 @@ import {
   HOLIDAY_MIN_YEAR,
   buildCalendarMonthGrid,
   calculateBusinessDayOffset,
+  buildMonthEndPaymentRows,
   calculatePaymentDueDate,
   convertIsoToWareki,
   convertWarekiToIso,
@@ -383,5 +384,34 @@ describe('jp-business-days: property-based invariants (fast-check)', () => {
       ),
       { numRuns: 100 }
     )
+  })
+})
+
+describe('jp-business-days: month-end payment table', () => {
+  it('shows bank business days around month ends that fall on a bank holiday', () => {
+    const rows = buildMonthEndPaymentRows(2026, 12, 13)
+    expect(rows).toHaveLength(13)
+    const pick = (year: number, month: number) =>
+      rows.find((r) => r.year === year && r.month === month)
+    // 12/31（木）は銀行休業日。翌年の 1/1〜1/3 も飛ばす
+    expect(pick(2026, 12)).toMatchObject({
+      before: '2026年12月30日（水）',
+      after: '2027年1月4日（月）',
+    })
+    expect(pick(2027, 1)).toEqual({
+      year: 2027,
+      month: 1,
+      monthEnd: '2027年1月31日（日）',
+      before: '2027年1月29日（金）',
+      after: '2027年2月1日（月）',
+    })
+    expect(pick(2027, 2)).toMatchObject({
+      monthEnd: '2027年2月28日（日）',
+      before: '2027年2月26日（金）',
+      after: '2027年3月1日（月）',
+    })
+    // 3/31（水）は営業日なので調整しない
+    expect(pick(2027, 3)).toMatchObject({ before: null, after: null })
+    expect(rows.at(-1)).toMatchObject({ year: 2027, month: 12 })
   })
 })
