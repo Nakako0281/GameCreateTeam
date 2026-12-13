@@ -18,6 +18,7 @@ import {
   classifyStatusIssues,
 } from './ops_github.mjs'
 import { findUnqualifiedZeroSendClaims } from './audit-seo-adsense.mjs'
+import { SNAPSHOT_FILE, auditGscSnapshots, findUncoveredPages } from './gsc-report.mjs'
 
 const MAX_PRICING_AGE_DAYS = 14
 const TRANSITION_WARN_DAYS = 7
@@ -532,6 +533,21 @@ export function runOrgMemoryAudit({
     if (!fs.existsSync(full)) {
       errors.push(`[OrgMemory] Missing required governance/memory file: ${rel}`)
     }
+  }
+
+  // Search Console スナップショットの構造と週次表との一致（L-35）
+  const readOrNull = (rel) => {
+    const full = path.join(root, rel)
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf-8') : null
+  }
+  const snapshotText = readOrNull(SNAPSHOT_FILE)
+  const gscErrors = auditGscSnapshots({
+    snapshotText,
+    metricsText: readOrNull('docs/METRICS_LOG.md') ?? '',
+  })
+  errors.push(...gscErrors)
+  if (gscErrors.length === 0) {
+    warnings.push(...findUncoveredPages(snapshotText, readOrNull('src/data/tools.ts') ?? ''))
   }
 
   // 常時読み込みルールのコンテキスト予算ソフト警告（Issue #56）
