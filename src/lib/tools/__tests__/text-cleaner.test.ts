@@ -2,6 +2,9 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   SAMPLE_DIRTY_TEXT,
+  TEXT_CLEANER_FIXED_TRIALS,
+  TEXT_CLEANER_LIMIT_TRIALS,
+  buildTextCleanerTrialRows,
   cleanText,
   classifyCp932Char,
   computeTextMetrics,
@@ -299,5 +302,49 @@ describe('text-cleaner pure logic', () => {
         )
       }
     }
+  })
+})
+
+// ツールページ「実際に変換した結果」の表と同じ値。変換処理を変えて失敗したら、ページの説明も見直すこと（ADR-007 §3-2）。
+describe('text-cleaner trial table on the tool page', () => {
+  it('fixes every case in the "fixed" table with the form-csv preset', () => {
+    const rows = buildTextCleanerTrialRows(TEXT_CLEANER_FIXED_TRIALS)
+    expect(
+      rows.map((r) => [
+        r.id,
+        r.inputNotation,
+        r.outputNotation,
+        r.graphemesBefore,
+        r.graphemesAfter,
+        r.sjisUnencodableBefore,
+        r.sjisUnencodableAfter,
+      ])
+    ).toEqual([
+      ['kangxi', '[U+2F24 \u2F24]阪支社', '大阪支社', 4, 4, 1, 0],
+      ['zero-width', '山田[U+200B]太郎', '山田太郎', 5, 4, 1, 0],
+      ['nbsp', '東京都[U+00A0]千代田区', '東京都 千代田区', 8, 8, 1, 0],
+      ['phone', '０３−１２３４ー５６７８', '03-1234-5678', 12, 12, 0, 0],
+      ['circled', '第1条①', '第1条(1)', 4, 6, 0, 0],
+      ['nfd', 'か[U+3099]っちり', 'がっちり', 4, 4, 1, 0],
+    ])
+    expect(rows.every((r) => r.changed)).toBe(true)
+  })
+
+  it('documents what the form-csv preset leaves as is or makes longer', () => {
+    const rows = buildTextCleanerTrialRows(TEXT_CLEANER_LIMIT_TRIALS)
+    expect(
+      rows.map((r) => [
+        r.id,
+        r.outputNotation,
+        r.graphemesBefore,
+        r.graphemesAfter,
+        r.sjisUnencodableAfter,
+      ])
+    ).toEqual([
+      ['kabu', '(株)テスト商事', 6, 8, 0],
+      ['superscript', '面積10m²', 6, 6, 1],
+      ['ivs', '葛[U+E0100]飾区', 3, 3, 1],
+      ['hashigo', '髙橋', 2, 2, 0],
+    ])
   })
 })
