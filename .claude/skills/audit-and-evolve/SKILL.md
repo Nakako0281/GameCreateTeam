@@ -23,6 +23,7 @@ description: 週次振り返りと自己進化スキル。直近1週間のPR・I
    - **Search Console の数字は AI が読み取る（2026-12-12 人間決定・人間に貼り付けを頼まない）**: Claude アプリ内ブラウザで次を開き、`get_page_text` で読む。閲覧だけとし、設定変更・検証の開始・URL の送信はしない。
      - 検索パフォーマンス（過去28日間。`breakdown=page` に変えるとページ別）: `https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Atemotobox.com&metrics=CLICKS%2CIMPRESSIONS%2CCTR%2CPOSITION&breakdown=query&num_of_days=28`
      - インデックス登録: `https://search.google.com/search-console/index?resource_id=sc-domain%3Atemotobox.com`
+     - 読み取った数字は先に `docs/gsc-snapshots.json` へ1件追加し、`npm run ops:gsc` で未登録ページ・前回差・改善条件（#102）の該当を確認する。登録済みは件数だけでなく、一覧画面（「インデックスに登録済みのページのデータを表示」）の URL をすべて書く（L-35）。検索語に個人名などがあれば載せない。
      - `docs/METRICS_LOG.md` の週次表へ、表示回数・クリック数・CTR・平均掲載順位・登録済みページ数・上位のページとクエリを記録する。アカウント名やメールアドレスは書かない。
      - ログイン画面が出たら、数字を推測せず「未取得」と記録し、再ログインだけを人間に頼む。
    - 読み取った GSC/GA4/AdSense データから、「表示回数が多いのにCTRが低いページ」「順位4〜15位ページ」「離脱率」を抽出し、改善Issue（`owner:ai`）を作成する。
