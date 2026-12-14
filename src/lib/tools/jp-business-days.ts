@@ -1469,6 +1469,52 @@ export function calculatePaymentDueDate(
   }
 }
 
+export interface MonthEndPaymentRow {
+  year: number
+  month: number
+  monthEnd: string
+  /** 月末が銀行休業日でなければ null */
+  before: string | null
+  after: string | null
+}
+
+/**
+ * 「月末払い」の早見表。月末が銀行休業日（土日祝・12/31〜1/3）の月は、前後の営業日も返す。
+ */
+export function buildMonthEndPaymentRows(
+  startYear: number,
+  startMonth: number,
+  count: number
+): MonthEndPaymentRow[] {
+  const rules: HolidayRuleConfig = { ...getDefaultHolidayRules(), yearEndPreset: 'bank' }
+  return Array.from({ length: count }, (_, i) => {
+    const { year, month } = addMonthsClamped(startYear, startMonth, i, 'end')
+    const due = (holidayShift: HolidayShiftMode) => {
+      const result = calculatePaymentDueDate({
+        transactionDateIso: formatIsoDate({ year, month, day: 1 }),
+        closingDay: 'end',
+        monthOffset: 0,
+        paymentDay: 'end',
+        holidayShift,
+        rules,
+      })
+      if (!result.ok || !result.rawDueDateFormatted || !result.adjustedDueDateFormatted) {
+        throw new Error(result.error ?? `${year}年${month}月の月末を計算できません`)
+      }
+      return result
+    }
+    const before = due('before')
+    const shifted = before.shiftedDays !== 0
+    return {
+      year,
+      month,
+      monthEnd: before.rawDueDateFormatted!,
+      before: shifted ? before.adjustedDueDateFormatted! : null,
+      after: shifted ? due('after').adjustedDueDateFormatted! : null,
+    }
+  })
+}
+
 /**
  * 月間ビジュアルカレンダー（日曜始まり・7列グリッド）用の純粋データを生成する。
  */

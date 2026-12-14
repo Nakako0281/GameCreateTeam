@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro'
 import PhraseHeading from '../components/PhraseHeading.astro'
 import { SITE_CONFIG } from '../config/site'
-import { PLANNED_TOOLS, PUBLISHED_TOOLS } from '../data/tools'
+import { PUBLISHED_TOOLS } from '../data/tools'
 
 const pageTitle = 'TemotoBox | 入力データ送信ゼロのブラウザ完結・実務ワークベンチ'
 const pageDescription =
@@ -217,33 +217,6 @@ const jsonLd = {
             Networkタブやオフライン状態で、入力内容が外部へ送信されないことを<a href="/about/" class="font-semibold text-sky-700 underline">ご自身で確認</a>できます。
           </p>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 開発中・今後追加予定のツール -->
-  <section class="border-t border-slate-200 bg-white">
-    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-base font-bold text-slate-900">追加予定のローカルツール</h2>
-        <p class="text-xs text-slate-500">
-          すべて入力データをサーバーへ送信しないブラウザ完結設計で順次公開予定です。
-        </p>
-      </div>
-      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {
-          PLANNED_TOOLS.map((tool) => (
-            <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
-              <span class="text-[11px] font-semibold text-slate-500">
-                {tool.categoryLabel}
-              </span>
-              <h3 class="mt-0.5 text-sm font-bold text-slate-800">{tool.shortTitle}</h3>
-              <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                {tool.shortSummary}
-              </p>
-            </div>
-          ))
-        }
       </div>
     </div>
   </section>

@@ -276,7 +276,6 @@ export const TOOLS: ToolDefinition[] = [
 ]
 
 export const PUBLISHED_TOOLS = TOOLS.filter((t) => t.status === 'published')
-export const PLANNED_TOOLS = TOOLS.filter((t) => t.status === 'planned')
 
 export function getToolBySlug(slug: string): ToolDefinition {
   const found = TOOLS.find((t) => t.slug === slug)
