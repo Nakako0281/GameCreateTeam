@@ -2,12 +2,32 @@
 import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
 import TextCleaner from '../../components/tools/TextCleaner'
 import { getToolBySlug } from '../../data/tools'
+import {
+  TEXT_CLEANER_FIXED_TRIALS,
+  TEXT_CLEANER_LIMIT_TRIALS,
+  buildTextCleanerTrialRows,
+} from '../../lib/tools/text-cleaner'
 
 const tool = getToolBySlug('text-cleaner')
 const seoTitle =
   '不可視文字・機種依存文字チェック＆変換｜ゼロ幅・康煕部首・文字数 | TemotoBox'
 const seoDescription =
   'ゼロ幅スペース等の不可視文字、PDFコピペで混入する康煕部首、丸数字や旧字体などの機種依存文字（Shift_JIS外）を色分け検出し一括変換。全角半角・ハイフン統一や書記素文字数・バイト数確認も入力データ送信ゼロでブラウザ完結します。'
+
+const fixedTrialRows = buildTextCleanerTrialRows(TEXT_CLEANER_FIXED_TRIALS)
+const limitTrialRows = buildTextCleanerTrialRows(TEXT_CLEANER_LIMIT_TRIALS)
+const trialGroups = [
+  {
+    id: 'trial-fixed',
+    heading: '直った例',
+    rows: fixedTrialRows,
+  },
+  {
+    id: 'trial-limits',
+    heading: '直らない例・注意が要る例',
+    rows: limitTrialRows,
+  },
+]
 
 const faqs: FaqItem[] = [
   {
@@ -64,6 +84,45 @@ const faqs: FaqItem[] = [
         本ツールは単なる文字数カウンタではなく、入力された文章をブラウザのメモリ内だけでコードポイント単位に分解し、問題のある文字をコードポイントバッジ付きで透視（X線検査）した上で、用途に応じた安全なプリセットで一括浄化するテキスト検疫ワークベンチです。顧客の氏名や取引先の案件文章を含む場合でも、入力テキストを外部サーバーへ送信せず手元で完結できるほか、氏名の仮名化・復元まで必要な場合は
         <a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">AI入力前 PIIマスカー</a>
         と併用できます。
+      </p>
+    </section>
+
+    <section aria-labelledby="text-cleaner-trials">
+      <h2 id="text-cleaner-trials" class="text-lg font-bold text-slate-900">
+        実際に変換した結果：直る文字と、直らない文字
+      </h2>
+      <p class="mt-2.5">
+        事務の現場でよく混ざる文字を、初期設定の「フォーム・CSV提出」プリセットで変換しました。見えない文字は <code>[U+200B]</code> のように番号で示しています。結果は、このページのツールと同じ変換処理でページの作成時に求めており、同じ文字列を貼り付ければ同じ結果になります。値は自動テストでも毎回確かめています（2026年12月14日に掲載）。
+      </p>
+      {
+        trialGroups.map((group) => (
+          <div class="mt-4">
+            <h3 id={group.id} class="text-base font-bold text-slate-900">{group.heading}</h3>
+            <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby={group.id}>
+              {group.rows.map((row) => (
+                <li class="rounded-xl border border-slate-200 bg-white p-3">
+                  <p class="font-semibold text-slate-900">{row.scene}</p>
+                  <dl class="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                    <dt class="text-slate-500">入力</dt>
+                    <dd class="break-all font-mono text-slate-900">{row.inputNotation}</dd>
+                    <dt class="text-slate-500">変換後</dt>
+                    <dd class={`break-all font-mono ${row.changed ? 'text-slate-900' : 'text-amber-800'}`}>
+                      {row.changed ? row.outputNotation : `${row.outputNotation}（変化なし）`}
+                    </dd>
+                    <dt class="text-slate-500">文字数</dt>
+                    <dd class="text-slate-700">{row.graphemesBefore}文字 → {row.graphemesAfter}文字</dd>
+                    <dt class="text-slate-500">Shift_JIS不可</dt>
+                    <dd class="text-slate-700">{row.sjisUnencodableBefore}個 → {row.sjisUnencodableAfter}個</dd>
+                  </dl>
+                  <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+      <p class="mt-3 text-xs leading-relaxed text-slate-600">
+        「Shift_JIS不可」は、Shift_JIS（CP932）で表せない文字の数です。Shift_JISのCSVや古い基幹システムに渡すと、「?」に化けたり登録を断られたりする原因になります。提出先が受け付ける文字は先によって違うため、最後は提出先の仕様で確かめてください。
       </p>
     </section>
 
