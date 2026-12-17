@@ -1,5 +1,6 @@
 import { useMemo, useState, type ChangeEvent, type DragEvent } from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -11,6 +12,7 @@ import {
   createSampleShiftJisCsvBytes,
   decodeAndParseCsvBytes,
   encodeTransformedCsv,
+  findSjisUnencodableChars,
   transformCsvRows,
   type ColumnAction,
   type SupportedSourceEncoding,
@@ -39,6 +41,12 @@ export default function CsvEncodingFixer() {
     if (!parsed) return []
     return transformCsvRows(parsed.rows, columnActions)
   }, [parsed, columnActions])
+
+  const sjisLostChars = useMemo(
+    () => (outputFormat === 'sjis' ? findSjisUnencodableChars(transformedRows) : []),
+    [outputFormat, transformedRows]
+  )
+  const sjisLostTotal = sjisLostChars.reduce((sum, c) => sum + c.count, 0)
 
   const handleLoadBytes = (bytes: Uint8Array, name: string) => {
     setRawBytes(bytes)
@@ -264,6 +272,31 @@ export default function CsvEncodingFixer() {
               </select>
             </div>
           </div>
+
+          {sjisLostChars.length > 0 && (
+            <div
+              role="status"
+              data-testid="csv-sjis-loss-warning"
+              className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 sm:text-sm"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-bold">
+                  Shift-JISで表せない文字が{sjisLostChars.length}種類（計{sjisLostTotal}個）あり、書き出すと「?」に置き換わります。
+                </p>
+                <p className="mt-1 break-all">
+                  {sjisLostChars
+                    .slice(0, 10)
+                    .map((c) => `${c.char}（${c.codePoint}・${c.count}個）`)
+                    .join('、')}
+                  {sjisLostChars.length > 10 ? `、ほか${sjisLostChars.length - 10}種類` : ''}
+                </p>
+                <p className="mt-1">
+                  提出先がUTF-8を受け付けるなら「UTF-8 (BOM付・Excel最適)」を選ぶとそのまま残せます。Shift-JISが必須なら、元のデータで別の文字に直してください。
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* 列ごとのマスク・削除 */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">

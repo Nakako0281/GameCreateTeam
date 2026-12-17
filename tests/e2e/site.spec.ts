@@ -516,6 +516,21 @@ testToolInteraction('/tools/csv-encoding-fixer/', async (page) => {
   await expect(page.getByText('佐藤 花子')).toBeVisible()
   await page.getByLabel('氏名の扱い').selectOption('mask')
   await expect(page.getByRole('cell', { name: '***' }).first()).toBeVisible()
+
+  // Shift-JIS で表せない文字は「?」に置き換わるため、出力形式で Shift-JIS を選んだときだけ警告する
+  await page.getByLabel('出力形式').selectOption('sjis')
+  await expect(page.getByTestId('csv-sjis-loss-warning')).toHaveCount(0)
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'yen-and-dash.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('品目,金額\r\nコピー用紙,\u00A51200\r\n定例会,4月\u20146月\r\n', 'utf8'),
+  })
+  await page.getByLabel('出力形式').selectOption('sjis')
+  const warning = page.getByTestId('csv-sjis-loss-warning')
+  await expect(warning).toContainText('2種類（計2個）')
+  await expect(warning).toContainText('U+00A5')
+  await page.getByLabel('出力形式').selectOption('utf8-bom')
+  await expect(warning).toHaveCount(0)
 })
 
 testToolInteraction('/tools/image-exif-cleaner/', async (page) => {
