@@ -70,6 +70,25 @@ const description =
             よりお寄せいただけます。
           </p>
         </section>
+
+        <section aria-labelledby="operator">
+          <h2 id="operator" class="text-lg font-bold text-slate-900">4. 運営者</h2>
+          <dl class="mt-2 grid grid-cols-1 gap-y-1 rounded-xl sm:grid-cols-[auto_1fr] sm:gap-x-4 sm:gap-y-2 border border-slate-200 bg-slate-50 p-4">
+            <dt class="font-semibold text-slate-900">運営者</dt>
+            <dd>{SITE_CONFIG.operatorName}（個人で運営しています）</dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">連絡先</dt>
+            <dd class="break-all">
+              <a href={`mailto:${SITE_CONFIG.contactEmail}`} class="font-semibold text-sky-700 underline">{SITE_CONFIG.contactEmail}</a>
+            </dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">開発の記録</dt>
+            <dd class="break-all">
+              <a href={SITE_CONFIG.repoIssuesUrl} target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-700 underline">GitHub の公開リポジトリ</a>
+            </dd>
+          </dl>
+          <p class="mt-2">
+            ツールの設計・実装・文章作成の多くは、AI（主に Claude）で行っています。公開しているのは、自動テストを通過し、運営者が公開を承認したものだけです。
+          </p>
+        </section>
       </div>
     </div>
   </div>
