@@ -1,6 +1,9 @@
 ---
 title: "2027年は1月末と2月末がどちらも日曜日。月末払いの支払日と、資金繰り表でずれやすい3つの点"
-status: draft
+status: published
+published: 2026-12-18（note・人間が投稿。#147）
+url: https://note.com/nakako_0281/n/ndc2f2c4700e3
+linked_from: https://qiita.com/nakakobiz0281/items/a31c86149830b30acf9f（Qiita の1本目の末尾から note へ）
 audience: 事務・経理の担当者
 platform: note（2026-12-18 人間決定・運営者のアカウント「nakako」で投稿）
 drafted: 2026-12-14
