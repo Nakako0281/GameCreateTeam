@@ -620,6 +620,39 @@ function collectPatternMatches(
   return matches
 }
 
+/**
+ * 全角の英数字・ハイフン・括弧・プラスを半角へ置き換えた「検出用の写し」を作る。
+ * どれも1文字→1文字なので位置はずれず、見つけた範囲は元の文字列から切り出せる。
+ * 日本語の文書では「０３－１２３４－５６７８」「〒１００－０００１」のような全角表記が多く、
+ * 半角だけを前提にした検出では素通りしていた（2026-12-18 の実測で判明）。
+ */
+function toHalfWidthDigitText(text: string): string {
+  return text
+    // 数字にはさまれた長音記号「ー」と数学のマイナス「−」も区切りとして扱う（〒１００ー０００１ など）
+    .replace(/(?<=[0-9\uFF10-\uFF19])[\u30FC\u2212](?=[0-9\uFF10-\uFF19])/g, '-')
+    .replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A\uFF0D\uFF08\uFF09\uFF0B]/g, (ch) => {
+    if (ch === '\uFF0D') return '-'
+    if (ch === '\uFF08') return '('
+    if (ch === '\uFF09') return ')'
+    if (ch === '\uFF0B') return '+'
+    return String.fromCharCode(ch.charCodeAt(0) - 0xfee0)
+  })
+}
+
+function collectHalfWidthPatternMatches(
+  text: string,
+  halfWidthText: string,
+  regex: RegExp,
+  category: PiiCategory,
+  priority: number,
+  predicate?: (matched: string) => boolean
+): CandidateMatch[] {
+  return collectPatternMatches(halfWidthText, regex, category, priority, predicate).map((m) => ({
+    ...m,
+    original: text.slice(m.start, m.end),
+  }))
+}
+
 function trimOrgSuffixDecorations(value: string, afterText = ''): string {
   let trimmed = value.replace(/(?:御中|様|殿)+$/, '').replace(/[._・-]+$/, '')
   if (
@@ -1169,6 +1202,8 @@ export function maskPiiText(
   }
 
   const candidates: CandidateMatch[] = []
+  // 番号系（カード・電話・12桁・郵便番号・IPv4）は全角数字も拾えるよう半角化した写しで探す
+  const halfWidthText = toHalfWidthDigitText(text)
 
   // 1. ユーザー任意カスタム辞書（最優先）
   const customTerms = Array.from(
@@ -1236,8 +1271,9 @@ export function maskPiiText(
   // 4. クレジットカード番号候補（Luhn検証付きで誤検知抑制・Amex 4-6-5形式対応）
   if (options.creditCard) {
     candidates.push(
-      ...collectPatternMatches(
+      ...collectHalfWidthPatternMatches(
         text,
+        halfWidthText,
         /(?<![0-9A-Za-z-])(?:(?:\d{4}[-\s]?){3}\d{1,7}|\d{4}[-\s]\d{6}[-\s]\d{5})(?![0-9A-Za-z-])/g,
         'creditCard',
         82,
@@ -1249,8 +1285,9 @@ export function maskPiiText(
   // 5. 電話番号（国内固定・携帯・フリーダイヤル・括弧/空白区切り・+81国際表記）
   if (options.phone) {
     candidates.push(
-      ...collectPatternMatches(
+      ...collectHalfWidthPatternMatches(
         text,
+        halfWidthText,
         PHONE_PATTERN_RE,
         'phone',
         80,
@@ -1262,8 +1299,9 @@ export function maskPiiText(
   // 6. 12桁番号候補（マイナンバー等・スペース区切り16桁IDへの部分一致を防止）
   if (options.myNumber) {
     candidates.push(
-      ...collectPatternMatches(
+      ...collectHalfWidthPatternMatches(
         text,
+        halfWidthText,
         /(?<![0-9A-Za-z-])(?<!\d[ \t])\d{4}[-\s]?\d{4}[-\s]?\d{4}(?![0-9A-Za-z-])(?![ \t]\d)/g,
         'myNumber',
         78
@@ -1274,8 +1312,9 @@ export function maskPiiText(
   // 7. 郵便番号
   if (options.postalCode) {
     candidates.push(
-      ...collectPatternMatches(
+      ...collectHalfWidthPatternMatches(
         text,
+        halfWidthText,
         /(?<![0-9-])(?:〒\s*)?\d{3}-\d{4}(?![0-9-])/g,
         'postalCode',
         75
@@ -1286,8 +1325,9 @@ export function maskPiiText(
   // 8. IPv4アドレス
   if (options.ipv4) {
     candidates.push(
-      ...collectPatternMatches(
+      ...collectHalfWidthPatternMatches(
         text,
+        halfWidthText,
         /(?<![0-9.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![0-9.])/g,
         'ipv4',
         72
@@ -1553,3 +1593,109 @@ export function serializeCustomTerms(terms: string[]): string {
   return JSON.stringify(clean)
 }
 
+
+// ---------------------------------------------------------------------------
+// ツールページ「実際に試した結果」（ADR-007 §3-2）
+// ページの作成時に maskPiiText で計算し、同じ値を単体テストでも固定する。
+// ---------------------------------------------------------------------------
+
+export interface PiiMaskTrial {
+  id: string
+  scene: string
+  input: string
+  note: string
+}
+
+export interface PiiMaskTrialRow extends PiiMaskTrial {
+  output: string
+  /** 置き換えた語と種類（例: 「090-1234-5678 → 電話番号」） */
+  replaced: { original: string; label: string }[]
+}
+
+const TRIAL_CATEGORY_LABEL: Record<PiiCategory, string> = {
+  apiKey: 'APIキー・秘密の値',
+  email: 'メールアドレス',
+  phone: '電話番号',
+  postalCode: '郵便番号',
+  ipv4: 'IPアドレス',
+  creditCard: 'カード番号',
+  myNumber: '12桁の番号',
+  organization: '会社名',
+  personName: '人名',
+  custom: '追加した語',
+}
+
+/** 既定の設定のままで隠せた例 */
+export const PII_MASK_COVERED_TRIALS: PiiMaskTrial[] = [
+  {
+    id: 'mail-signature',
+    scene: 'メールの名乗りと連絡先',
+    input:
+      '株式会社サンプル商事の山田太郎です。折り返しは 090-1234-5678 か yamada@example.co.jp までお願いします。',
+    note: '会社名・名乗った名前・電話番号・メールアドレスの4つを置き換えました。AIの回答に [ORG_1] や [PERSON_1] が残っていれば、ステップ3で元の語に戻せます。',
+  },
+  {
+    id: 'fullwidth-numbers',
+    scene: '全角で書かれた電話番号と郵便番号',
+    input: '電話：０３（１２３４）５６７８　〒１００－０００１ 東京都千代田区',
+    note: 'Wordや社内の書式からの貼り付けに多い全角の数字も対象です。2026年12月18日の確認で全角を見落としていたことが分かり、直しました。数字にはさまれた長音記号の「ー」も区切りとして扱います。',
+  },
+  {
+    id: 'config-secrets',
+    scene: '設定ファイルのキーと接続文字列',
+    input:
+      'API_KEY=sk-proj-example1234567890abcdef\nDB_URL=postgres://admin:P@ssw0rd@10.0.3.25:5432/app',
+    note: '「API_KEY=」「DB_URL=」のような名前の値は、短すぎる値や「changeme」のような仮の値を除き、丸ごと置き換えます。接続文字列の中のパスワードやIPアドレスも一緒に隠れます。',
+  },
+  {
+    id: 'honorifics',
+    scene: '「さん」「部長」の付いた名前',
+    input: '田中さんから、鈴木部長に確認してほしいとのことです。',
+    note: '敬称や役職の付いた名前は、敬称ごと置き換えます。同じ人が何度出てきても同じ記号になるので、AIが話の筋を取り違えません。',
+  },
+]
+
+/** 既定の設定では隠れない・隠しすぎる例（貼る前に自分で確かめる所） */
+export const PII_MASK_LIMIT_TRIALS: PiiMaskTrial[] = [
+  {
+    id: 'bare-surname',
+    scene: '敬称の付かない名字',
+    input: '社長の高橋から：明日の会議は中止',
+    note: '「高橋」のように敬称も「担当：」などの見出しも無い名字は、ふつうの言葉と区別できないため残ります。「追加でマスクしたい言葉」に登録すると確実に隠せます。',
+  },
+  {
+    id: 'street-address',
+    scene: '番地まで書いた住所',
+    input: '〒100-0001 東京都千代田区千代田1-1 第一ビル3F',
+    note: '隠れるのは郵便番号だけで、住所は残ります。個人の自宅住所を含む文章は、住所の部分を消してから貼ってください。',
+  },
+  {
+    id: 'english-names',
+    scene: '英語の人名と社名',
+    input: 'Thanks, John Smith from Acme Inc.',
+    note: '英語の名前は「担当: John Smith」のように見出しが付いたときだけ対象です。英文のメールは、名前を「追加でマスクしたい言葉」に登録してください。',
+  },
+  {
+    id: 'version-number',
+    scene: 'IPアドレスと同じ形の番号（隠しすぎ）',
+    input: 'バージョン 10.2.3.4 をリリース',
+    note: '数字4つを点でつないだ形はIPアドレスとして置き換えます。困るときは「IPv4アドレス」のチェックを外すか、AIの回答を復元すれば元に戻ります。',
+  },
+]
+
+export function buildPiiMaskTrialRows(
+  trials: PiiMaskTrial[],
+  options: MaskOptions = DEFAULT_MASK_OPTIONS
+): PiiMaskTrialRow[] {
+  return trials.map((trial) => {
+    const result = maskPiiText(trial.input, options)
+    return {
+      ...trial,
+      output: result.maskedText,
+      replaced: result.spans.map((s) => ({
+        original: s.original,
+        label: TRIAL_CATEGORY_LABEL[s.category],
+      })),
+    }
+  })
+}
