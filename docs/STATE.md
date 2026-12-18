@@ -5,6 +5,7 @@
 - **最終更新日**: 2026-12-17
 - **運用フェーズ**: `Phase 2 本番公開完了・Wave 3 全4ツール実装完遂（https://temotobox.com/ 本番10ツール稼働中＋11本目 regex-tester-jp PR提出）`
 - **収益目標**: **2027-02-20 までに Google AdSense 月 100 円以上**（達成後は月 1,000 円 → 10,000 円へ拡大）
+- **毎日の判断に使う物差し（2026-12-18 人間決定・`ADR-007` §4）**: 2027-02-20 までに再申請を済ませ、検索クリックを直近28日で100件（中間判定は1月中旬・1月末）。日々の判断はこの物差しで行い、上の収益目標は期日の評価にだけ使う。月100円のための近道（条件を満たす前の再申請・ページの量産・誤クリックを誘う広告配置）は禁止。2/20 に元の目標で判定し、未達なら POSTMORTEM に原因を残して、次の目標を人間の承認で決める
 - **対象リポジトリ**: `Nakako0281/GameCreateTeam`（旧 GameCreateTeam v1 はタグ `archive/game-create-team-v1` で保全済み）
 - **ブランド / サイト名**: **TemotoBox**（生成AI・社外共有前の下ごしらえ特化型・検証可能なブラウザ完結実務ワークベンチ／`ADR-004`）
 - **テスト環境URL**: Cloudflare Workers / Pages（`*.workers.dev`・`*.pages.dev` ともに `X-Robots-Tag: noindex, nofollow` 保護済み、`PUBLIC_NOINDEX=true` でバナー・meta制御可）
