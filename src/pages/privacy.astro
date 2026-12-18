@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro'
 import PhraseHeading from '../components/PhraseHeading.astro'
+import { SITE_CONFIG } from '../config/site'
 
 const title = 'プライバシーポリシー・外部送信規律 | TemotoBox'
 const description =
@@ -15,16 +16,16 @@ const description =
         segments={['プライバシーポリシー', 'および', '外部送信規律']}
         class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
       />
-      <p class="mt-2 text-xs text-slate-500">最終改定日: 2026年12月8日</p>
+      <p class="mt-2 text-xs text-slate-500">最終改定日: 2026年12月18日</p>
 
       <div class="mt-6 space-y-8 text-sm leading-relaxed text-slate-700">
         <section>
           <h2 class="text-lg font-bold text-slate-900">1. 入力データおよびファイルの取り扱い（入力データ送信ゼロ原則）</h2>
           <p class="mt-2">
-            TemotoBox（以下「当サイト」）が提供する各種ツール（個人情報マスキング、LLM料金試算、CSV文字化け修復、画像EXIF削除など）は、すべてお客様のWebブラウザ内（クライアントサイドのJavaScript・HTML5 Canvas等）で完結して動作します。
+            TemotoBox（以下「当サイト」）が提供する各種ツール（個人情報マスキング、PDF墨消し、CSV文字化け修復、画像EXIF削除など）は、すべてお客様のWebブラウザ内（クライアントサイドのJavaScript・HTML5 Canvas等）で完結して動作します。
           </p>
           <p class="mt-2">
-            入力された文章、CSVファイル、画像ファイル、ならびに変換・削除・マスキングの処理結果を、当サイトのコードがサーバーや外部APIへ送信・保存することはありません（第三者が配信する計測・広告コードについては第3項をご覧ください）。また、会員登録・氏名・メールアドレス等の個人情報を当サイトのデータベースで保持することもありません。
+            入力された文章、CSVファイル、画像ファイル、ならびに変換・削除・マスキングの処理結果を、当サイトのコードがサーバーや外部APIへ送信・保存することはありません（第三者が配信する計測・広告コードについては第3項をご覧ください）。また、会員登録・氏名・メールアドレス等の個人情報を当サイトのデータベースで保持することもありません（メールでのお問い合わせについては第5項をご覧ください）。
           </p>
         </section>
 
@@ -123,7 +124,22 @@ const description =
         <section>
           <h2 class="text-lg font-bold text-slate-900">5. お問い合わせにおける情報の扱い</h2>
           <p class="mt-2">
-            当サイトへのご要望や不具合報告は外部プラットフォーム（GitHub Issues 等）にて受け付けており、サイト独自の問い合わせデータベースに個人情報を蓄積いたしません。詳細は<a href="/contact/" class="font-semibold text-sky-700 underline">お問い合わせページ</a>をご確認ください。
+            当サイトへのご要望や不具合報告は、GitHub Issues とメールで受け付けており、サイト独自の問い合わせデータベースに個人情報を蓄積いたしません。メールでお問い合わせいただいた場合、メールアドレスとメールに含まれる情報は、①お問い合わせへの返信と対応、②個人が特定されない形でのサービス改善の検討、のためだけに使います。ご本人の同意なく、メールの内容を公開の GitHub Issue などへ転載したり、第三者へ提供したりすることはありません（法令に基づく場合を除きます）。
+          </p>
+          <p class="mt-2">
+            メールは、運営者が当サイト専用に用意したメールアカウント（Gmail）に保管します。このアカウントは個人用とは分け、2段階認証で保護しています。対応が終わり不要になったメールは、順次削除します。
+          </p>
+          <p class="mt-2">
+            ご自身の情報の開示・訂正・削除・利用停止などのご請求や、取り扱いに関する苦情・ご相談は、第6項の連絡先へメールでお送りください。ご本人であることを確認したうえで、法令に従い遅滞なく対応します。詳細は<a href="/contact/" class="font-semibold text-sky-700 underline">お問い合わせページ</a>をご確認ください。
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-lg font-bold text-slate-900">6. 運営者</h2>
+          <p class="mt-2">
+            運営者: {SITE_CONFIG.operatorName}<br />
+            連絡先: <a href={`mailto:${SITE_CONFIG.contactEmail}`} class="font-semibold text-sky-700 underline">{SITE_CONFIG.contactEmail}</a><br />
+            住所: ご請求があれば遅滞なくお知らせします
           </p>
         </section>
       </div>

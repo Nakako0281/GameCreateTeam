@@ -351,6 +351,15 @@ for (const vp of [
     const feedbackHref = await feedbackCta.getAttribute('href')
     expect(feedbackHref).toContain('template=user_feedback.md')
 
+    // ADR-007 §3-1: GitHub 以外の連絡先（メール）と運営者名を、/contact/・/about/・/privacy/ に載せ続ける
+    const mailHref = 'mailto:nakako.temotobox@gmail.com'
+    await expect(page.locator(`a[href="${mailHref}"]`)).toBeVisible()
+    for (const route of ['/about/', '/privacy/']) {
+      await page.goto(route, { waitUntil: 'networkidle' })
+      await expect(page.locator(`main a[href="${mailHref}"]`)).toBeVisible()
+      await expect(page.locator('main')).toContainText('nakako')
+    }
+
     expect(tracker.consoleErrors).toEqual([])
     expect(tracker.pageErrors).toEqual([])
     expect(tracker.externalRequests).toEqual([])
