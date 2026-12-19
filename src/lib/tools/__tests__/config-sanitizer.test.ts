@@ -6,6 +6,12 @@ import {
   sanitizeConfig,
   validateRawInput,
 } from '../config-sanitizer'
+import {
+  CONFIG_SANITIZER_COVERED_TRIALS,
+  CONFIG_SANITIZER_LIMIT_TRIALS,
+  buildConfigSanitizerTrialRows,
+  type ConfigSanitizerTrial,
+} from '../config-sanitizer/trials'
 
 // GitHub Secret Scanning / audit-security.mjs の生シークレット誤認を避けるため、正規長トークンはテスト実行時に合成生成する
 const makeToken = (...parts: string[]) => parts.join('')
@@ -410,5 +416,87 @@ describe('config-sanitizer', () => {
       )
       expect(buildSanitizedFilename(null, 'yaml')).toBe('sanitized-config.yaml')
     })
+  })
+})
+
+// ツールページ「実際に試した結果」と同じ値。検出処理を変えて失敗したら、ページの説明も見直すこと（ADR-007 §3-2）。
+describe('config-sanitizer trial table on the tool page', () => {
+  const pick = (trials: ConfigSanitizerTrial[]) =>
+    buildConfigSanitizerTrialRows(trials).map((r) => [r.id, r.output, r.maskedCount])
+
+  it('shows what the default settings hide', () => {
+    expect(pick(CONFIG_SANITIZER_COVERED_TRIALS)).toEqual([
+      [
+        'env-file',
+        'NODE_ENV=production\nPORT=3000\nDATABASE_URL="postgres://app:<REDACTED>@db.internal:5432/prod?sslmode=require"\nSTRIPE_PUBLISHABLE_KEY=pk_live_example0000\nSTRIPE_SECRET_KEY="<REDACTED>"',
+        2,
+      ],
+      [
+        'error-log',
+        '2026-12-18T10:00:01Z ERROR 401 Unauthorized\ncurl -H "Authorization: Bearer <REDACTED>" https://api.example.com/v1/users\nuser=<REDACTED> ip=203.0.113.7',
+        2,
+      ],
+      ['japanese-keys', 'パスワード: <REDACTED>\n暗証番号＝<REDACTED>\nパスワード有効期限: 90日', 2],
+      ['mysql-command', 'mysql -u root -p<REDACTED> -h 10.0.3.25 app_prod', 1],
+    ])
+  })
+
+  it('documents what stays visible or gets over-masked', () => {
+    expect(pick(CONFIG_SANITIZER_LIMIT_TRIALS)).toEqual([
+      ['unknown-key-name', 'LICENSE_CODE=ABCD-EFGH-IJKL-MNOP', 0],
+      ['password-in-sentence', '初期パスワードは Tokyo2026! です。', 0],
+      ['ip-address', 'ssh deploy@10.0.3.25 -i ~/.ssh/id_rsa', 0],
+      ['over-masking', 'SESSION_SECRET_ROTATION_DAYS="<REDACTED>"\nrequest_id="<REDACTED>"', 2],
+    ])
+  })
+
+  it('the settings named in the notes do change the result', () => {
+    const byId = (id: string) =>
+      [...CONFIG_SANITIZER_COVERED_TRIALS, ...CONFIG_SANITIZER_LIMIT_TRIALS].find((t) => t.id === id)!.input
+    expect(sanitizeConfig(byId('unknown-key-name'), { customSecretKeys: ['LICENSE_CODE'] }).output).toBe(
+      'LICENSE_CODE="<REDACTED>"'
+    )
+    expect(sanitizeConfig(byId('ip-address'), { maskIpv4: true }).output).toBe(
+      'ssh deploy@<REDACTED> -i ~/.ssh/id_rsa'
+    )
+    expect(
+      sanitizeConfig(byId('over-masking'), {
+        ignoreKeys: ['SESSION_SECRET_ROTATION_DAYS'],
+        maskHighEntropy: false,
+      }).output
+    ).toBe('SESSION_SECRET_ROTATION_DAYS=30\nrequest_id=Zx8kQ2LmN4pR7tV9wY1bC3dF5h')
+  })
+})
+
+describe('config-sanitizer Japanese key names, mysql passwords and quoted auth headers', () => {
+  it('masks values under Japanese secret key names in logs, YAML and JSON, but not settings about them', () => {
+    expect(
+      sanitizeConfig('社内パスワード: Tokyo2026!\nパスワード=ひみつ\n最大トークン数: 4096\nパスワードポリシー: 12文字以上\nログインID: yamada').output
+    ).toBe('社内パスワード: <REDACTED>\nパスワード=<REDACTED>\n最大トークン数: 4096\nパスワードポリシー: 12文字以上\nログインID: yamada')
+    expect(sanitizeConfig('db:\n  ユーザー: app\n  パスワード: hunter22\n  タイムアウト: 30').output).toBe(
+      'db:\n  ユーザー: app\n  パスワード: <REDACTED>\n  タイムアウト: 30'
+    )
+    expect(JSON.parse(sanitizeConfig('{"パスワード":"x1y2","名前":"a"}').output)).toEqual({
+      パスワード: '<REDACTED>',
+      名前: 'a',
+    })
+  })
+
+  it('keeps the mysql user and masks only the attached -p / --password= value', () => {
+    const res = sanitizeConfig(
+      'mysql -u root -pS3cretPass db_prod\nmysqldump --user=admin --password="p@ss w" app > a.sql\nmysql -u root -p db_prod\nssh -p 2222 deploy@host\ncurl -u alice:secret123 https://x'
+    )
+    expect(res.output).toBe(
+      'mysql -u root -p<REDACTED> db_prod\nmysqldump --user=admin --password="<REDACTED>" app > a.sql\nmysql -u root -p db_prod\nssh -p 2222 deploy@host\ncurl -u alice:<REDACTED> https://x'
+    )
+    expect(res.totalMasked).toBe(3)
+  })
+
+  it('keeps the auth scheme of a quoted Authorization header and counts the token once', () => {
+    const res = sanitizeConfig('ERROR 401\ncurl -H "Authorization: Basic dXNlcjpwYXNz" https://x\ncurl -H \'authorization: Bearer abc.def-ghi\' https://y')
+    expect(res.output).toBe(
+      'ERROR 401\ncurl -H "Authorization: Basic <REDACTED>" https://x\ncurl -H \'authorization: Bearer <REDACTED>\' https://y'
+    )
+    expect(res.totalMasked).toBe(2)
   })
 })

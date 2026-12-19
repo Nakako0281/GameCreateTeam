@@ -2,8 +2,26 @@
 import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
 import ConfigSanitizer from '../../components/tools/ConfigSanitizer'
 import { getToolBySlug } from '../../data/tools'
+import {
+  CONFIG_SANITIZER_COVERED_TRIALS,
+  CONFIG_SANITIZER_LIMIT_TRIALS,
+  buildConfigSanitizerTrialRows,
+} from '../../lib/tools/config-sanitizer/trials'
 
 const tool = getToolBySlug('config-sanitizer')
+// 「実際に試した結果」（マスク処理本体と同じ関数で作る・ADR-007 §3-2）
+const trialGroups = [
+  {
+    id: 'config-trial-covered',
+    heading: '既定の設定で隠せた例',
+    rows: buildConfigSanitizerTrialRows(CONFIG_SANITIZER_COVERED_TRIALS),
+  },
+  {
+    id: 'config-trial-limits',
+    heading: '隠れない・隠しすぎる例',
+    rows: buildConfigSanitizerTrialRows(CONFIG_SANITIZER_LIMIT_TRIALS),
+  },
+]
 const seoTitle = '.env・JSON・YAML・ログ秘匿化＆変換｜.env.example生成 | TemotoBox'
 const seoDescription =
   '.env・JSON・YAML・サーバーログ内のAPIキー・DBパスワード・秘密鍵・Kubernetes Secretを構文を壊さずブラウザ内で自動マスク。.env.example生成やJSON⇔YAML⇔.env相互変換も入力データ送信ゼロで完結します。'
@@ -60,6 +78,42 @@ const faqs: FaqItem[] = [
         <a href="/tools/ai-pii-masker/" class="font-semibold text-sky-700 underline">AI入力前 PIIマスカー</a>
         と目的別に使い分けることができます。
       </p>
+    </section>
+
+    <section aria-labelledby="config-trials">
+      <h2 id="config-trials" class="text-lg font-bold text-slate-900">
+        実際に試した結果：隠れるもの・隠れないもの
+      </h2>
+      <p class="mt-2.5">
+        設定ファイルやログでよくある8つの例を、既定の設定のままこのツールに通しました。上の4つは隠せた例、下の4つは隠れない・隠しすぎる例です。結果は、このページのツールと同じ処理でページの作成時に求めており、同じ内容を貼れば同じ結果になります。値は自動テストでも毎回確かめています（2026年12月19日に掲載。例の値はすべて架空のものです）。
+      </p>
+      {
+        trialGroups.map((group) => (
+          <div class="mt-4">
+            <h3 id={group.id} class="text-base font-bold text-slate-900">{group.heading}</h3>
+            <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby={group.id}>
+              {group.rows.map((row) => (
+                <li class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
+                  <p class="font-semibold text-slate-900">{row.scene}</p>
+                  <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                    <dt class="text-slate-500">元の内容</dt>
+                    <dd class="whitespace-pre-wrap break-all font-mono text-slate-700">{row.input}</dd>
+                    <dt class="text-slate-500">結果</dt>
+                    <dd
+                      class={`whitespace-pre-wrap break-all font-mono font-semibold ${group.id === 'config-trial-limits' ? 'text-amber-800' : 'text-slate-900'}`}
+                    >
+                      {row.output}
+                    </dd>
+                    <dt class="text-slate-500">隠した数</dt>
+                    <dd class="text-slate-700">{row.maskedCount > 0 ? `${row.maskedCount}か所` : 'なし'}</dd>
+                  </dl>
+                  <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
     </section>
 
     <details class="group rounded-xl border border-slate-200 bg-slate-50/50">

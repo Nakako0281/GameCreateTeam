@@ -126,7 +126,27 @@ export const BOOLEAN_PREFIXES = [
 ]
 
 export const SECRET_EXACT_OR_TOKEN_RE =
-  /(?:^|_)(?:password|passwd|passphrase|pass|pwd|pin|pin_code|passcode|otp|totp|secret|private_key|priv_key|signing_key|encryption_key|master_key|api_key|apikey|access_key|access_key_id|secret_key|auth_key|client_secret|webhook_secret|bearer_token|access_token|refresh_token|id_token|auth_token|api_token|jwt|jwt_secret|pat|token|credential|credentials|dsn|connection_string|connection_url|cookie|set_cookie|authorization|webhook_url|slack_webhook|discord_webhook|salt|hmac|tls_key|ssl_key)(?:_|$)/
+  /(?:^|_)(?:password|passwd|passphrase|pass|pwd|pin|pin_code|passcode|otp|totp|secret|private_key|priv_key|signing_key|encryption_key|master_key|api_key|apikey|access_key|access_key_id|secret_key|auth_key|client_secret|webhook_secret|bearer_token|access_token|refresh_token|id_token|auth_token|api_token|jwt|jwt_secret|pat|token|pgpassword|credential|credentials|dsn|connection_string|connection_url|cookie|set_cookie|authorization|webhook_url|slack_webhook|discord_webhook|salt|hmac|tls_key|ssl_key)(?:_|$)/
+
+/**
+ * 日本語で書かれた秘匿キー名（例: `パスワード: xxx`・`暗証番号＝1234`）。
+ * 「パスワード有効期限」「最大トークン数」のように、秘密そのものではなく設定値を表すキーは除く。
+ */
+export const JP_SECRET_KEY_RE =
+  /(?:パスワード|パスフレーズ|暗証番号|合言葉|あいことば|秘密鍵|シークレット|トークン|APIキー|ＡＰＩキー|認証キー|アクセスキー)/u
+export const JP_NON_SECRET_KEY_TAIL_RE =
+  /(?:数|上限|下限|期限|期間|有効期間|長さ|文字数|桁数|名|種類|形式|方式|ポリシー|ルール|要件|変更日|更新日|ID|ｉｄ|ＩＤ)$/u
+
+export function isJapaneseSecretKeyName(key: string): boolean {
+  const trimmed = key.trim()
+  return JP_SECRET_KEY_RE.test(trimmed) && !JP_NON_SECRET_KEY_TAIL_RE.test(trimmed)
+}
+
+/** mysql 系コマンドの行（`-u` はユーザー名、`-p<値>` がパスワード） */
+export const MYSQL_CLI_RE = /(?:^|[\s;|&(])(?:mysql|mysqldump|mysqladmin|mysqlimport|mariadb|mariadb-dump)(?=\s)/
+
+export const MYSQL_PASSWORD_RE =
+  /(^|\s)(-p|--password=)(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'`\r\n]+))/g
 
 export const SENSITIVE_QUERY_PARAMS = new Set([
   'api_key',
@@ -291,6 +311,8 @@ export class FindingTracker {
   ): 'ignore' | 'custom-key' | 'secret-key' | 'public' | 'neutral' {
     if (this.isIgnoredKey(keyName, fullPath)) return 'ignore'
     if (this.isCustomKey(keyName, fullPath)) return 'custom-key'
+
+    if (isJapaneseSecretKeyName(keyName)) return 'secret-key'
 
     const norm = normalizeKeyTokens(keyName)
     if (!norm) return 'neutral'
@@ -643,6 +665,30 @@ export function maskHttpHeadersAndCurl(
       return `${headerName}: ${maskedParts.join(';')}`
     }
   )
+
+  if (MYSQL_CLI_RE.test(out)) {
+    // mysql の `-u` はユーザー名なので残し、`-p<値>` / `--password=<値>` のパスワードだけを隠す
+    MYSQL_PASSWORD_RE.lastIndex = 0
+    return out.replace(
+      MYSQL_PASSWORD_RE,
+      (
+        full,
+        lead: string,
+        flag: string,
+        dqVal: string | undefined,
+        sqVal: string | undefined,
+        bareVal: string | undefined
+      ) => {
+        const quote = dqVal !== undefined ? '"' : sqVal !== undefined ? "'" : ''
+        const val = dqVal ?? sqVal ?? bareVal ?? ''
+        if (!val || isAlreadyPlaceholder(val) || isTemplateReferenceOnly(val)) {
+          return full
+        }
+        const rep = tracker.record(val, 'secret-key', location, 'MYSQL_PASSWORD')
+        return `${lead}${flag}${quote}${rep}${quote}`
+      }
+    )
+  }
 
   CURL_USER_RE.lastIndex = 0
   out = out.replace(
