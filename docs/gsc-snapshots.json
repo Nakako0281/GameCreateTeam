@@ -75,5 +75,88 @@
         { "reason": "代替ページ（適切な canonical タグあり）", "count": 6 }
       ]
     }
+  },
+  {
+    "date": "2026-12-20",
+    "window_days": 28,
+    "data_range": ["2026-11-29", "2026-12-18"],
+    "totals": { "clicks": 4, "impressions": 150, "ctr_percent": 2.7, "position": 50.1 },
+    "pages": [
+      { "url": "https://temotobox.com/tools/ai-pii-masker/", "clicks": 2, "impressions": 21, "position": 50.1 },
+      { "url": "http://temotobox.com/", "clicks": 1, "impressions": 4, "position": 29.2 },
+      { "url": "https://temotobox.com/", "clicks": 1, "impressions": 2, "position": 2.0 },
+      { "url": "https://temotobox.com/tools/pdf-organizer/", "clicks": 0, "impressions": 40, "position": 81.7 },
+      { "url": "https://temotobox.com/tools/jp-business-days/", "clicks": 0, "impressions": 33, "position": 18.8 },
+      { "url": "https://temotobox.com/tools/pdf-redactor/", "clicks": 0, "impressions": 19, "position": 72.3 },
+      { "url": "https://temotobox.com/tools/text-cleaner/", "clicks": 0, "impressions": 18, "position": 29.3 },
+      { "url": "https://temotobox.com/tools/regex-tester-jp/", "clicks": 0, "impressions": 4, "position": 6.5 },
+      { "url": "https://temotobox.com/contact/", "clicks": 0, "impressions": 3, "position": 24.3 },
+      { "url": "http://temotobox.com/tools/pdf-organizer/", "clicks": 0, "impressions": 3, "position": 34.0 },
+      { "url": "http://temotobox.com/about/", "clicks": 0, "impressions": 2, "position": 2.5 },
+      { "url": "https://temotobox.com/tools/offline-qr-password/", "clicks": 0, "impressions": 2, "position": 5.5 },
+      { "url": "https://temotobox.com/tools/ai-markdown-formatter/", "clicks": 0, "impressions": 2, "position": 11.0 },
+      { "url": "https://temotobox.com/tools/csv-encoding-fixer/", "clicks": 0, "impressions": 2, "position": 38.0 },
+      { "url": "https://temotobox.com/terms/", "clicks": 0, "impressions": 2, "position": 42.0 },
+      { "url": "https://temotobox.com/privacy/", "clicks": 0, "impressions": 2, "position": 131.5 },
+      { "url": "http://temotobox.com/privacy/", "clicks": 0, "impressions": 1, "position": 6.0 },
+      { "url": "https://temotobox.com/tools/config-sanitizer/", "clicks": 0, "impressions": 1, "position": 7.0 }
+    ],
+    "queries": [
+      { "query": "pdf 丁合", "clicks": 0, "impressions": 39, "position": 83.5 },
+      { "query": "生成ai 個人情報 マスキング", "clicks": 0, "impressions": 12, "position": 82.8 },
+      { "query": "営業日 計算", "clicks": 0, "impressions": 7, "position": 26.6 },
+      { "query": "営業日計算", "clicks": 0, "impressions": 5, "position": 21.6 },
+      { "query": "pdf墨消しツール", "clicks": 0, "impressions": 5, "position": 70.4 },
+      { "query": "temoto", "clicks": 0, "impressions": 3, "position": 59.3 },
+      { "query": "pdf 墨消し解除", "clicks": 0, "impressions": 3, "position": 83.7 },
+      { "query": "pdf墨消し", "clicks": 0, "impressions": 3, "position": 85.7 },
+      { "query": "pdfで情報を墨消しする方法", "clicks": 0, "impressions": 2, "position": 80.5 },
+      { "query": "環境依存文字チェッカー", "clicks": 0, "impressions": 1, "position": 28.0 }
+    ],
+    "index": {
+      "as_of": "2026-12-14",
+      "published_urls": [
+        "https://temotobox.com/",
+        "https://temotobox.com/about/",
+        "https://temotobox.com/contact/",
+        "https://temotobox.com/privacy/",
+        "https://temotobox.com/terms/",
+        "https://temotobox.com/tools/ai-markdown-formatter/",
+        "https://temotobox.com/tools/ai-pii-masker/",
+        "https://temotobox.com/tools/config-sanitizer/",
+        "https://temotobox.com/tools/csv-encoding-fixer/",
+        "https://temotobox.com/tools/image-exif-cleaner/",
+        "https://temotobox.com/tools/jp-business-days/",
+        "https://temotobox.com/tools/offline-qr-password/",
+        "https://temotobox.com/tools/pdf-organizer/",
+        "https://temotobox.com/tools/pdf-redactor/",
+        "https://temotobox.com/tools/regex-tester-jp/",
+        "https://temotobox.com/tools/text-cleaner/"
+      ],
+      "registered_count": 15,
+      "registered_urls": [
+        "https://temotobox.com/",
+        "https://temotobox.com/about/",
+        "https://temotobox.com/contact/",
+        "https://temotobox.com/privacy/",
+        "https://temotobox.com/terms/",
+        "https://temotobox.com/tools/ai-markdown-formatter/",
+        "https://temotobox.com/tools/ai-pii-masker/",
+        "https://temotobox.com/tools/config-sanitizer/",
+        "https://temotobox.com/tools/csv-encoding-fixer/",
+        "https://temotobox.com/tools/jp-business-days/",
+        "https://temotobox.com/tools/offline-qr-password/",
+        "https://temotobox.com/tools/pdf-organizer/",
+        "https://temotobox.com/tools/pdf-redactor/",
+        "https://temotobox.com/tools/regex-tester-jp/",
+        "https://temotobox.com/tools/text-cleaner/"
+      ],
+      "not_registered_count": 8,
+      "not_registered": [
+        { "reason": "クロール済み - インデックス未登録", "count": 1, "urls": ["https://temotobox.com/tools/image-exif-cleaner/"] },
+        { "reason": "代替ページ（適切な canonical タグあり）", "count": 5 },
+        { "reason": "ページにリダイレクトがあります", "count": 2 }
+      ]
+    }
   }
 ]

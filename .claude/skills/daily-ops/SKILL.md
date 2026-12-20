@@ -12,6 +12,7 @@ description: 毎日定例で実行する自律運用スキル。GitHub上の人�
    - `docs/STATE.md` を読み、`npm run ops:status` を実行する。
    - **`branch_sync` 異常検知（Tier 2 停止ゲート）**: `branch_sync.needs_escalation === true`（`main_ahead_by > 0` かつ中身の差分あり。`sync_kind: merge_commit_only` は前回リリースのマージ記録だけなので対象外・L-27）または競合時は、変則 `main` PR や連鎖 PR を作成せず、`AGENTS.md` §3-2 に従い `owner:human` Issue へ4点セットを起票して停止する（無関係かつクリーンな `dev` 向け Tier 1 タスクのみ分離実行可）。
    - **`local_workspace.warning`（L-31）**: 自分のものでない未コミット変更があれば別セッションの作業中とみなし、`git worktree add` で隔離して作業する。
+   - **`release_lag`（L-36）**: `needs_release === true`（`dev` の未リリース変更が7日以上本番に届いていない）なら、その日の作業より先にリリースを片付ける。土曜でなくても `dev` → `main` のリリース PR 本文を用意し、作成が人間の操作なら既存の依頼 Issue に「何日・何件止まっているか」を追記する（同じ依頼の Issue を増やさない）。
    - **`production_health`（L-30）**: `problem` なら同じ内容のオープン Issue が無いことを確かめてから起票する（管理画面の設定は `owner:human`）。`unreachable` は再実行し、続くなら本番障害として扱う。
    - `unlabeled_trusted_issues` があれば即座に `get-issue` で精査し、`owner:ai` / `priority:p0` 等を付与して最優先トリアージする（外部入力境界は `AGENTS.md` §4 L-12 に従う）。
    - `recently_closed_human_issues` があれば `get-issue <num>` で人間の完了内容を取得し、`docs/STATE.md` と後続計画へ反映する。
