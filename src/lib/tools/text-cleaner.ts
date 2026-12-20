@@ -1712,3 +1712,135 @@ export function cleanText(
     xrayTruncated: beforeInspection.truncated,
   }
 }
+
+export interface TextCleanerTrialCase {
+  id: string
+  scene: string
+  input: string
+  overrides?: Partial<CleanerOptions>
+  note: string
+}
+
+export interface TextCleanerTrialRow {
+  id: string
+  scene: string
+  inputNotation: string
+  outputNotation: string
+  graphemesBefore: number
+  graphemesAfter: number
+  sjisUnencodableBefore: number
+  sjisUnencodableAfter: number
+  changed: boolean
+  note: string
+}
+
+/**
+ * ツールページに載せる「実際に変換した結果」の入力。
+ * 出力はビルド時に cleanText で求めるため、ページと変換処理がずれることはない。
+ * 値は text-cleaner.test.ts で固定し、変換処理を変えたらページの説明も見直す。
+ */
+export const TEXT_CLEANER_FIXED_TRIALS: TextCleanerTrialCase[] = [
+  {
+    id: 'kangxi',
+    scene: 'PDFからコピーした支社名',
+    input: '⼤阪支社',
+    note: '「大」に見える康煕部首（U+2F24）を通常の漢字に直した。',
+  },
+  {
+    id: 'zero-width',
+    scene: 'Webページからコピーした氏名',
+    input: '山田​太郎',
+    note: '見えないゼロ幅スペースを除き、4文字に見えて5文字と数えられる状態を解消した。',
+  },
+  {
+    id: 'nbsp',
+    scene: 'メールからコピーした住所',
+    input: '東京都 千代田区',
+    note: 'ノーブレークスペースを通常の半角スペースにした。',
+  },
+  {
+    id: 'phone',
+    scene: '全角で入力された電話番号',
+    input: '０３−１２３４ー５６７８',
+    note: '全角数字を半角に、マイナス記号（U+2212）と長音符（U+30FC）を半角ハイフンにそろえた。',
+  },
+  {
+    id: 'circled',
+    scene: '契約書の条番号',
+    input: '第1条①',
+    note: '丸数字を括弧付きにし、「第1条1」のように数字がつながらないようにした。',
+  },
+  {
+    id: 'nfd',
+    scene: 'Macで作ったファイル名',
+    input: 'がっちり',
+    note: '「か」と濁点に分かれた文字を1文字の「が」にまとめた。',
+  },
+]
+
+/** 「フォーム・CSV提出」プリセットのままでは直らない、または注意が要る例。 */
+export const TEXT_CLEANER_LIMIT_TRIALS: TextCleanerTrialCase[] = [
+  {
+    id: 'kabu',
+    scene: '会社名の㈱',
+    input: '㈱テスト商事',
+    note: '「(株)」に展開すると2文字増える。文字数の上限が厳しい欄では、先に残りの文字数を確かめる。',
+  },
+  {
+    id: 'superscript',
+    scene: '面積のm²',
+    input: '面積10m²',
+    note: '上付きの²は警告するだけで変換しない。Shift_JISで送れないままなので、「m2」や「平方メートル」に手で直す。',
+  },
+  {
+    id: 'ivs',
+    scene: '異体字セレクタ付きの地名',
+    input: '葛\u{E0100}飾区',
+    note: '既定では氏名や地名を守るため残す。Shift_JISで送れないままなので、提出先が受け付けない場合は、ツール上部の「人名・旧字異体字も新字体へ変換」をオンにすると除ける。',
+  },
+  {
+    id: 'hashigo',
+    scene: '取引先の氏名の髙',
+    input: '髙橋',
+    note: '既定では変えない。「髙」はWindowsでは使えるが、JIS第1・第2水準だけを受け付ける提出先では弾かれることがある。同じチェックをオンにすると「高」に変わるが、正式な表記が変わる点に注意する。',
+  },
+]
+
+function toVisibleNotation(text: string): string {
+  let out = ''
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0
+    const invisible =
+      cp === 0x00a0 ||
+      (cp >= 0x200b && cp <= 0x200f) ||
+      cp === 0xfeff ||
+      isVariationSelector(cp) ||
+      (cp >= 0x3099 && cp <= 0x309a)
+    const lookalike =
+      (cp >= 0x2e80 && cp <= 0x2eff) || (cp >= 0x2f00 && cp <= 0x2fd5)
+    if (invisible) out += `[${formatCodePointHex(cp)}]`
+    else if (lookalike) out += `[${formatCodePointHex(cp)} ${ch}]`
+    else out += ch
+  }
+  return out
+}
+
+export function buildTextCleanerTrialRows(
+  cases: TextCleanerTrialCase[]
+): TextCleanerTrialRow[] {
+  return cases.map((c) => {
+    const result = cleanText(c.input, getPresetOptions('form-csv', c.overrides))
+    return {
+      id: c.id,
+      scene: c.scene,
+      inputNotation: toVisibleNotation(c.input),
+      outputNotation: toVisibleNotation(result.cleanedText),
+      graphemesBefore: result.beforeMetrics.graphemes,
+      graphemesAfter: result.afterMetrics.graphemes,
+      sjisUnencodableBefore: result.beforeMetrics.sjisUnencodableCount,
+      sjisUnencodableAfter: result.afterMetrics.sjisUnencodableCount,
+      changed: result.cleanedText !== c.input,
+      note: c.note,
+    }
+  })
+}

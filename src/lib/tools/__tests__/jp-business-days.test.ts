@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import {
+  BUSINESS_DAY_FIXED_TRIALS,
+  BUSINESS_DAY_LIMIT_TRIALS,
   HOLIDAY_MAX_YEAR,
   HOLIDAY_MIN_YEAR,
+  buildBusinessDayTrialRows,
   buildCalendarMonthGrid,
   calculateBusinessDayOffset,
+  buildMonthEndPaymentRows,
   calculatePaymentDueDate,
   convertIsoToWareki,
   convertWarekiToIso,
@@ -383,5 +387,71 @@ describe('jp-business-days: property-based invariants (fast-check)', () => {
       ),
       { numRuns: 100 }
     )
+  })
+})
+
+describe('jp-business-days: month-end payment table', () => {
+  it('shows bank business days around month ends that fall on a bank holiday', () => {
+    const rows = buildMonthEndPaymentRows(2026, 12, 13)
+    expect(rows).toHaveLength(13)
+    const pick = (year: number, month: number) =>
+      rows.find((r) => r.year === year && r.month === month)
+    // 12/31（木）は銀行休業日。翌年の 1/1〜1/3 も飛ばす
+    expect(pick(2026, 12)).toMatchObject({
+      before: '2026年12月30日（水）',
+      after: '2027年1月4日（月）',
+    })
+    expect(pick(2027, 1)).toEqual({
+      year: 2027,
+      month: 1,
+      monthEnd: '2027年1月31日（日）',
+      before: '2027年1月29日（金）',
+      after: '2027年2月1日（月）',
+    })
+    expect(pick(2027, 2)).toMatchObject({
+      monthEnd: '2027年2月28日（日）',
+      before: '2027年2月26日（金）',
+      after: '2027年3月1日（月）',
+    })
+    // 3/31（水）は営業日なので調整しない
+    expect(pick(2027, 3)).toMatchObject({ before: null, after: null })
+    expect(rows.at(-1)).toMatchObject({ year: 2027, month: 12 })
+  })
+})
+
+// ツールページ「実際に計算した結果」と同じ値。計算処理を変えて失敗したら、ページの説明も見直すこと（ADR-007 §3-2）。
+describe('jp-business-days trial table on the tool page', () => {
+  const pick = (trials: Parameters<typeof buildBusinessDayTrialRows>[0]) =>
+    buildBusinessDayTrialRows(trials).map((r) => [
+      r.id,
+      r.toolResult,
+      r.compareResult,
+      r.gapCalendarDays,
+      r.skippedHolidays,
+      r.usesEstimatedEquinox,
+    ])
+
+  it('shows how far a weekend-only count (WORKDAY without holidays) drifts', () => {
+    expect(pick(BUSINESS_DAY_FIXED_TRIALS)).toEqual([
+      ['gw-forward', '2027年5月11日（火）', '2027年5月5日（水）', 6, ['4/29 昭和の日', '5/3 憲法記念日', '5/4 みどりの日', '5/5 こどもの日'], false],
+      ['gw-backward', '2027年4月27日（火）', '2027年5月3日（月）', -6, ['4/29 昭和の日', '5/3 憲法記念日', '5/4 みどりの日', '5/5 こどもの日'], false],
+      ['silver-week', '2027年9月24日（金）', '2027年9月22日（水）', 2, ['9/20 敬老の日', '9/23 秋分の日'], false],
+      ['year-end-bank', '2027年1月5日（火）', '2027年1月1日（金）', 4, ['12/31 銀行休業日（年末年始）', '1/1 元日'], false],
+    ])
+  })
+
+  it('documents the answers that depend on contracts, company holidays and unconfirmed equinoxes', () => {
+    expect(pick(BUSINESS_DAY_LIMIT_TRIALS)).toEqual([
+      ['start-day', '2027年1月18日（月）', '2027年1月15日（金）', 3, ['1/11 成人の日'], false],
+      ['year-end-company', '2027年1月5日（火）', '2027年1月8日（金）', -3, ['12/31 銀行休業日（年末年始）', '1/1 元日'], false],
+      ['obon', '2027年8月16日（月）', '2027年8月17日（火）', -1, ['8/11 山の日'], false],
+      ['equinox-2028', '2028年9月25日（月）', '2028年9月22日（金）', 3, ['9/22 秋分の日'], true],
+    ])
+  })
+
+  it('labels the input with the direction of the count', () => {
+    const rows = buildBusinessDayTrialRows(BUSINESS_DAY_FIXED_TRIALS)
+    expect(rows[0].inputLabel).toBe('2027年4月28日（水）の5営業日後')
+    expect(rows[1].inputLabel).toBe('2027年5月10日（月）の5営業日前')
   })
 })

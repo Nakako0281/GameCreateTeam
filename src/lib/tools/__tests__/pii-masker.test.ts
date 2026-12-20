@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MASK_OPTIONS,
+  PII_MASK_COVERED_TRIALS,
+  PII_MASK_LIMIT_TRIALS,
+  buildPiiMaskTrialRows,
   maskPiiText,
   parseStoredCustomTerms,
   passesLuhnCheck,
@@ -482,5 +485,64 @@ describe('pii-masker', () => {
     const restored = restoreMaskedText(res.maskedText, res.entries)
     expect(restored.restoredText).toBe(input)
     expect(restored.unresolvedTokens).toEqual([])
+  })
+})
+
+// ツールページ「実際に試した結果」と同じ値。検出処理を変えて失敗したら、ページの説明も見直すこと（ADR-007 §3-2）。
+describe('pii-masker trial table on the tool page', () => {
+  const pick = (trials: Parameters<typeof buildPiiMaskTrialRows>[0]) =>
+    buildPiiMaskTrialRows(trials).map((r) => [r.id, r.output, r.replaced.map((x) => `${x.original}=${x.label}`)])
+
+  it('shows what the default settings hide', () => {
+    expect(pick(PII_MASK_COVERED_TRIALS)).toEqual([
+      [
+        'mail-signature',
+        '[ORG_1]の[PERSON_1]です。折り返しは [TEL_1] か [EMAIL_1] までお願いします。',
+        ['株式会社サンプル商事=会社名', '山田太郎=人名', '090-1234-5678=電話番号', 'yamada@example.co.jp=メールアドレス'],
+      ],
+      [
+        'fullwidth-numbers',
+        '電話：[TEL_1]　[ZIP_1] 東京都千代田区',
+        ['０３（１２３４）５６７８=電話番号', '〒１００－０００１=郵便番号'],
+      ],
+      [
+        'config-secrets',
+        'API_KEY=[SECRET_1]\nDB_URL=[SECRET_2]',
+        [
+          'sk-proj-example1234567890abcdef=APIキー・秘密の値',
+          'postgres://admin:P@ssw0rd@10.0.3.25:5432/app=APIキー・秘密の値',
+        ],
+      ],
+      ['honorifics', '[PERSON_1]から、[PERSON_2]に確認してほしいとのことです。', ['田中さん=人名', '鈴木部長=人名']],
+    ])
+  })
+
+  it('documents what stays visible or gets over-masked', () => {
+    expect(pick(PII_MASK_LIMIT_TRIALS)).toEqual([
+      ['bare-surname', '社長の高橋から：明日の会議は中止', []],
+      ['street-address', '[ZIP_1] 東京都千代田区千代田1-1 第一ビル3F', ['〒100-0001=郵便番号']],
+      ['english-names', 'Thanks, John Smith from Acme Inc.', []],
+      ['version-number', 'バージョン [IP_1] をリリース', ['10.2.3.4=IPアドレス']],
+    ])
+  })
+})
+
+describe('pii-masker full-width numbers', () => {
+  it('masks full-width phone, postal, card and 12-digit numbers and restores the original width', () => {
+    const text = '携帯 ０９０－１２３４－５６７８、〒１００－０００１、カード ４１１１－１１１１－１１１１－１１１１、番号 １２３４ ５６７８ ９０１２'
+    const res = maskPiiText(text)
+    expect(res.maskedText).toBe('携帯 [TEL_1]、[ZIP_1]、カード [CARD_1]、番号 [ID12_1]')
+    expect(restoreMaskedText(res.maskedText, res.entries).restoredText).toBe(text)
+  })
+
+  it('treats a long-vowel mark between digits as a hyphen but not elsewhere', () => {
+    expect(maskPiiText('〒１００ー０００１').maskedText).toBe('[ZIP_1]')
+    expect(maskPiiText('データー09012345678').maskedText).toBe('データー[TEL_1]')
+    expect(maskPiiText('ＡＢ０３－１２３４－５６７８').maskedText).toBe('ＡＢ０３－１２３４－５６７８')
+  })
+
+  it('keeps short full-width numbers and invalid phone shapes as they are', () => {
+    const text = '品番（１２３）、内線０１２－３４'
+    expect(maskPiiText(text).maskedText).toBe(text)
   })
 })

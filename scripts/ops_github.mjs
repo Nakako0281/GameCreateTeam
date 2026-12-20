@@ -733,6 +733,69 @@ export function evaluateBranchSync(compareRes) {
   }
 }
 
+export const RELEASE_LAG_THRESHOLD_DAYS = 7
+
+// dev にあって main（本番）に未リリースの変更が、何日前から溜まっているかを測る（L-36）。
+// 週次リリース（土曜）が止まると、dev で済ませた改善が本番と検索エンジンに届かないまま週を越すため、
+// 最古の未リリースコミットが閾値（7日）を超えたら警告する。取得できない場合は判定不能を返す。
+export function evaluateReleaseLag(
+  compareRes,
+  { nowMs = Date.now(), thresholdDays = RELEASE_LAG_THRESHOLD_DAYS } = {}
+) {
+  if (
+    !compareRes ||
+    typeof compareRes !== 'object' ||
+    typeof compareRes.ahead_by !== 'number'
+  ) {
+    return {
+      status: 'unknown',
+      unreleased_commits: null,
+      oldest_unreleased_at: null,
+      lag_days: null,
+      needs_release: false,
+      warning:
+        'Unable to measure how long dev changes have waited for release to main.',
+    }
+  }
+  const unreleased = compareRes.ahead_by
+  if (unreleased === 0) {
+    return {
+      status: 'released',
+      unreleased_commits: 0,
+      oldest_unreleased_at: null,
+      lag_days: 0,
+      needs_release: false,
+      warning: null,
+    }
+  }
+  const dates = (Array.isArray(compareRes.commits) ? compareRes.commits : [])
+    .map((c) => Date.parse(c?.commit?.committer?.date || c?.commit?.author?.date || ''))
+    .filter((t) => Number.isFinite(t))
+  if (dates.length === 0) {
+    return {
+      status: 'unknown',
+      unreleased_commits: unreleased,
+      oldest_unreleased_at: null,
+      lag_days: null,
+      needs_release: false,
+      warning: `${unreleased} unreleased commit(s) on dev, but their dates could not be read.`,
+    }
+  }
+  const oldest = Math.min(...dates)
+  const lagDays = Math.floor(((nowMs - oldest) / 86400000) * 10) / 10
+  const needsRelease = lagDays >= thresholdDays
+  return {
+    status: needsRelease ? 'overdue' : 'pending',
+    unreleased_commits: unreleased,
+    oldest_unreleased_at: new Date(oldest).toISOString(),
+    lag_days: lagDays,
+    needs_release: needsRelease,
+    warning: needsRelease
+      ? `${unreleased} commit(s) on dev have waited ${lagDays} day(s) for release to main (threshold ${thresholdDays}). Production and search engines do not see them yet. Prepare the dev -> main release PR or ask the human (L-36).`
+      : null,
+  }
+}
+
 export function validateCreatePrBranchGuard({
   head,
   base,
@@ -1382,6 +1445,7 @@ async function main() {
         pulls,
         compareRes,
         productionHealth,
+        releaseCompareRes,
       ] = await Promise.all([
         githubRequest('/milestones?state=open&per_page=20'),
         githubRequest('/issues?state=open&per_page=100'),
@@ -1391,11 +1455,13 @@ async function main() {
         githubRequest('/pulls?state=open&per_page=20'),
         githubRequest('/compare/dev...main').catch(() => null),
         auditProduction(),
+        githubRequest('/compare/main...dev').catch(() => null),
       ])
       const localWorkspace = readLocalWorkspace()
 
       const branchSync = evaluateBranchSync(compareRes)
       const nowMs = Date.now()
+      const releaseLag = evaluateReleaseLag(releaseCompareRes, { nowMs })
 
       const {
         openIssues,
@@ -1475,12 +1541,15 @@ async function main() {
               external_open_prs: externalPrs.length,
               main_ahead_of_dev: branchSync.main_ahead_by,
               branch_sync_alert: branchSync.needs_escalation,
+              release_lag_days: releaseLag.lag_days,
+              release_lag_alert: releaseLag.needs_release,
               production_health: productionHealth.status,
               uncommitted_local_files: localWorkspace.uncommitted_files,
             },
             local_workspace: localWorkspace,
             production_health: productionHealth,
             branch_sync: branchSync,
+            release_lag: releaseLag,
             ...(hasExternal
               ? {
                   trust_warning:

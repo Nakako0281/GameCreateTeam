@@ -351,6 +351,15 @@ for (const vp of [
     const feedbackHref = await feedbackCta.getAttribute('href')
     expect(feedbackHref).toContain('template=user_feedback.md')
 
+    // ADR-007 §3-1: GitHub 以外の連絡先（メール）と運営者名を、/contact/・/about/・/privacy/ に載せ続ける
+    const mailHref = 'mailto:nakako.temotobox@gmail.com'
+    await expect(page.locator(`a[href="${mailHref}"]`)).toBeVisible()
+    for (const route of ['/about/', '/privacy/']) {
+      await page.goto(route, { waitUntil: 'networkidle' })
+      await expect(page.locator(`main a[href="${mailHref}"]`)).toBeVisible()
+      await expect(page.locator('main')).toContainText('nakako')
+    }
+
     expect(tracker.consoleErrors).toEqual([])
     expect(tracker.pageErrors).toEqual([])
     expect(tracker.externalRequests).toEqual([])
@@ -516,6 +525,21 @@ testToolInteraction('/tools/csv-encoding-fixer/', async (page) => {
   await expect(page.getByText('佐藤 花子')).toBeVisible()
   await page.getByLabel('氏名の扱い').selectOption('mask')
   await expect(page.getByRole('cell', { name: '***' }).first()).toBeVisible()
+
+  // Shift-JIS で表せない文字は「?」に置き換わるため、出力形式で Shift-JIS を選んだときだけ警告する
+  await page.getByLabel('出力形式').selectOption('sjis')
+  await expect(page.getByTestId('csv-sjis-loss-warning')).toHaveCount(0)
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'yen-and-dash.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('品目,金額\r\nコピー用紙,\u00A51200\r\n定例会,4月\u20146月\r\n', 'utf8'),
+  })
+  await page.getByLabel('出力形式').selectOption('sjis')
+  const warning = page.getByTestId('csv-sjis-loss-warning')
+  await expect(warning).toContainText('2種類（計2個）')
+  await expect(warning).toContainText('U+00A5')
+  await page.getByLabel('出力形式').selectOption('utf8-bom')
+  await expect(warning).toHaveCount(0)
 })
 
 testToolInteraction('/tools/image-exif-cleaner/', async (page) => {

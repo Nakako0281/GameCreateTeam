@@ -12,7 +12,7 @@
 
 ---
 
-## 失敗パターンと機械化再発防止一覧（L-01 〜 L-34）
+## 失敗パターンと機械化再発防止一覧（L-01 〜 L-35）
 
 | ID | 発生し得る失敗・過去の教訓 | 根本原因 | 機械的再発防止策（実装済みゲート） |
 | :--- | :--- | :--- | :--- |
@@ -50,5 +50,5 @@
 | **L-32** | 2026-12-08、本番リリース後の実ブラウザ確認で、全16ページに Cloudflare Web Analytics の計測スクリプトが差し込まれていると分かった。#102 で「使わない」と決め、`/privacy/` にも載せていない機能だった。CSP が遮断していたため送信は0件だが、広告ページの CSP を緩めた時点で動き出すところだった | Cloudflare が配信時に差し込む機能で、リポジトリにもビルド結果にも痕跡がない。ブラウザと同じ `Accept: text/html` を送らないと差し込まれないため、`curl` や既定の `fetch` による本番確認でも見えなかった。「オフのまま」という決定も、実測で確かめていなかった | `[Tier B: Harness/CLI]` ① `scripts/audit-production.mjs` がブラウザと同じ `Accept` でページを取得し、想定外の外部スクリプトを検出する（許可は AdSense と GA4 の2ホストのみ）。② `tests/unit/audit-production.test.ts` で検証。管理画面側の停止は Issue #123 |
 | **L-33** | 2026-12-05 に人間の承認を得た CSP の方式（Pages Functions で nonce を付与・#94 案2-A）が、実装直前の確認で、本番では動かないと分かった。承認を取り直すことになった | `ADR-002` の「Cloudflare Pages」という記述を信じ、実際の配信構成（`wrangler.jsonc` と CI の `Workers Builds`）を確かめずに選択肢を作った。さらに Workers の `_headers` はパスの並び順で適用され、記載順を前提にした最初の実装ではトップの CSP が二重になった | `[Tier A: Code/Test]` ① `docs/ADR/ADR-002-tech-security-architecture.md` §3 で配信構成を Workers に訂正。② `tests/e2e/support/headers.ts` が Workers の適用順を再現し、`tests/unit/ads-csp.test.ts` で二重付与を検出する |
 | **L-34** | 2026-12-08、人間が #115 に貼った回答（Search Console の対象URL4件）を AI が見落とし、#118 で同じ依頼を繰り返した。人間の指摘で判明した（Issue #125） | `ops:status` が最新コメントを表示するのは人間の待ち行列（`owner:human` と `status:blocked-by-human`）だけで、#115 は `owner:ai` + `status:ready` だったため回答が出力に現れなかった。さらに同じお願いを #115 と #118 の2か所に書き、回答先が分かれた | `[Tier B: Harness/CLI]` ① `scripts/ops_github.mjs` の `status` が、オープン中の信頼済み Issue すべてのコメントを取得し、72時間以内に付いたものを `recent_trusted_comments` に新しい順で表示する（ラベルを問わない。AI と人間は同じアカウントなので投稿者で区別せず、`github-actions[bot]` の通知は除外。外部コメントは従来どおり隔離・L-12）。`open_ai_issues` にも最新コメントを付けた。② `tests/unit/ops-github-recent-comments.test.ts` で #115 と同じ状況・期限切れ・Bot 通知・外部コメントを検証。③ お願いを書く Issue を1つに絞る手順を `daily-ops` スキルへ追記（文章ルールのみで機械強制はしない） |
-
-
+| **L-35** | 2026-12-12 の Search Console の初回読み取りで「登録済み16ページ」と記録した。公開ページも16なので、全ページが登録済みに見えた。翌日の週次で一覧を開くと、16件のうち1件は古い `http://` のURLで、公開中の `image-exif-cleaner` は未登録だった | 件数だけを読み、どのURLが登録されているかを確かめなかった。件数がたまたま一致したため、疑うきっかけもなかった。記録の形式も文章だけで、機械では突き合わせられなかった | `[Tier B: Harness/CLI]` ① 読み取り結果を `docs/gsc-snapshots.json` にURL一覧つきで残し、`scripts/gsc-report.mjs`（`npm run ops:gsc`）が未登録ページ・前回差・#102 の改善条件の該当を出す。② `scripts/audit-org-memory.mjs` が、公開ページが「登録済み」か「理由つきの未登録」のどちらにも載っていない記録、件数と一覧の不一致、週次表との食い違い、想定外の項目（アカウント名など）を失敗させる。未登録そのものは失敗にしない。③ `tests/unit/gsc-report.test.ts` で検証。画面から正しく書き写したかどうかは、機械では確認できない |
+| **L-36** | 2026-12-20 の週次で、本番（`main`）が 12/12 のリリースのままだと分かった。AdSense 不合格（12/13）後に作った改善（5ツールの実測結果・運営者情報・月末支払日の早見表・不具合修正など31コミット）が、8日間 `dev` にたまったまま本番にも Google にも届いていなかった。Search Console の数字はすべて改善前のページに対するものだった | 土曜のリリース PR は無人の定期実行で作る運用だが、`main` 宛ての PR 作成はハーネスで人間の確認になるため止まり、人間への依頼（#151）も返事待ちになった。`ops:status` は `main` が `dev` より進んでいる乖離だけを見ていて、`dev` の変更がどれだけ本番に出ていないかを測っていなかった。日次の記録は毎日「改善を PR にした」と書いており、届いていないことに誰も気づかなかった | `[Tier B: Harness/CLI]` ① `scripts/ops_github.mjs` に `evaluateReleaseLag` を追加し、`ops:status` の `release_lag`（`summary.release_lag_days` / `release_lag_alert`）で、`dev` にある最古の未リリースコミットが7日以上前なら警告する。② `.claude/skills/daily-ops/SKILL.md` で、警告が出た日はリリースを先に片付け、既存の依頼 Issue に止まっている日数と件数を追記する。③ `tests/unit/ops-github-release-lag.test.ts` で検証。リリース PR を無人で作れるようにするかどうかは #151 で人間が判断する |

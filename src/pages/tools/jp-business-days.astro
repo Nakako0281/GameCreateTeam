@@ -2,8 +2,31 @@
 import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
 import JpBusinessDays from '../../components/tools/JpBusinessDays'
 import { getToolBySlug } from '../../data/tools'
+import {
+  BUSINESS_DAY_FIXED_TRIALS,
+  BUSINESS_DAY_LIMIT_TRIALS,
+  buildBusinessDayTrialRows,
+  buildMonthEndPaymentRows,
+} from '../../lib/tools/jp-business-days'
 
 const tool = getToolBySlug('jp-business-days')
+// 2026年12月〜2027年12月の「月末払い」早見表（計算ツール本体と同じ処理で作る）
+const monthEndRows = buildMonthEndPaymentRows(2026, 12, 13)
+// スマホで「10月31」「日」のように割れないよう、2027年は省き、日付と曜日の間でだけ折り返す
+const dateParts = (label: string) => label.replace('2027年', '').split(/(?=（)/)
+// 「実際に計算した結果」（計算ツール本体と同じ処理で作る・ADR-007 §3-2）
+const trialGroups = [
+  {
+    id: 'bd-trial-fixed',
+    heading: '祝日を除き忘れるとずれる例',
+    rows: buildBusinessDayTrialRows(BUSINESS_DAY_FIXED_TRIALS),
+  },
+  {
+    id: 'bd-trial-limits',
+    heading: '計算だけでは答えが決まらない例',
+    rows: buildBusinessDayTrialRows(BUSINESS_DAY_LIMIT_TRIALS),
+  },
+]
 const seoTitle =
   '営業日・稼働日数計算＆納期逆算ツール｜祝日・年末年始・支払日・和暦対応 | TemotoBox'
 const seoDescription =
@@ -58,6 +81,111 @@ const faqs: FaqItem[] = [
   <JpBusinessDays slot="tool" client:load />
 
   <div slot="guide" class="space-y-4 text-sm leading-relaxed text-slate-700">
+    <section aria-labelledby="month-end-2027">
+      <h2 id="month-end-2027" class="text-lg font-bold text-slate-900">
+        2027年の月末払いはいつになる？1月末と2月末はどちらも日曜日
+      </h2>
+      <p class="mt-2.5">
+        2027年は<strong>1月31日と2月28日がどちらも日曜日</strong>で、「月末払い」の期日が2か月続けて銀行の休業日に当たります。前の営業日に早める契約なら<strong>1月29日（金）と2月26日（金）</strong>、次の営業日に送る契約なら<strong>2月1日（月）と3月1日（月）</strong>です。
+      </p>
+      <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <table class="w-full table-fixed border-collapse text-left text-xs sm:text-sm">
+          <caption class="sr-only">2026年12月から2027年12月までの月末払いの支払日</caption>
+          <thead class="bg-slate-50 text-slate-700">
+            <tr>
+              <th scope="col" class="px-2 py-2 font-semibold sm:px-4">月末</th>
+              <th scope="col" class="px-2 py-2 font-semibold sm:px-4">前の営業日に早める</th>
+              <th scope="col" class="px-2 py-2 font-semibold sm:px-4">次の営業日に送る</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            {
+              monthEndRows.map((row) => (
+                <tr class={row.before ? 'bg-amber-50/60' : ''}>
+                  <th scope="row" class="px-2 py-2 font-medium text-slate-900 sm:px-4">{dateParts(row.monthEnd ?? '').map((part) => <span class="inline-block whitespace-nowrap">{part}</span>)}</th>
+                  {row.before ? (
+                    <>
+                      <td class="px-2 py-2 text-slate-900 sm:px-4">{dateParts(row.before ?? '').map((part) => <span class="inline-block whitespace-nowrap">{part}</span>)}</td>
+                      <td class="px-2 py-2 text-slate-900 sm:px-4">{dateParts(row.after ?? '').map((part) => <span class="inline-block whitespace-nowrap">{part}</span>)}</td>
+                    </>
+                  ) : (
+                    <td colspan="2" class="px-2 py-2 text-slate-500 sm:px-4">月末が営業日のため変更なし</td>
+                  )}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-2 text-xs leading-relaxed text-slate-600">
+        年のない日付は2027年です。色のついた行は、月末が土日祝または12月31日〜1月3日に当たる月です。2026年12月13日に、<a href="https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html" target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-700 underline">内閣府が公表する祝日</a>と、銀行の休日を定めた<a href="https://laws.e-gov.go.jp/law/357CO0000000040" target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-700 underline">銀行法施行令第5条</a>を確認して作成しました。
+      </p>
+      <h3 class="mt-4 text-base font-bold text-slate-900">間違えやすい3つの点</h3>
+      <ul class="mt-2 list-disc space-y-2 pl-5">
+        <li>
+          <strong>次の営業日に送ると、入金が翌月になる。</strong>1月末払いは2月1日、2月末払いは3月1日の入金です。月ごとの資金繰り表では、1月と2月の入金予定がそれぞれ翌月へずれます。
+        </li>
+        <li>
+          <strong>2026年12月31日（木）は、平日でも銀行は休み。</strong>早めるなら12月30日（水）、送るなら2027年1月4日（月）です。祝日だけを見て「平日だから振り込める」と判断すると、ここで間違えます。
+        </li>
+        <li>
+          <strong>早めるか送るかは、契約によって違う。</strong>契約書や請求書の支払条件を先に確認してください。書かれていなければ、相手に「1月29日と2月1日のどちらになりますか」と日付で聞くと、行き違いを防げます。
+        </li>
+      </ul>
+      <p class="mt-2.5">
+        25日払いや20日締めなど、月末以外の条件は、上のツールの「支払期日・和暦」タブで計算できます。銀行振込の場合は、休日基準を「銀行休業日」に切り替えてください。
+      </p>
+    </section>
+
+    <section aria-labelledby="bd-trials">
+      <h2 id="bd-trials" class="text-lg font-bold text-slate-900">
+        実際に計算した結果：土日だけを除くと、どれだけずれるか
+      </h2>
+      <p class="mt-2.5">
+        納期や締め切りでよくある8つの場面を、このツールで計算しました。上の4つは、土日だけを除いた数え方（ExcelのWORKDAY関数に祝日の一覧を渡さないときと同じ）と比べています。下の4つは、設定によって答えが変わる例です。結果は、このページのツールと同じ処理でページの作成時に求めており、同じ条件を入れれば同じ日付になります。値は自動テストでも毎回確かめています（2026年12月18日に掲載）。
+      </p>
+      {
+        trialGroups.map((group) => (
+          <div class="mt-4">
+            <h3 id={group.id} class="text-base font-bold text-slate-900">{group.heading}</h3>
+            <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby={group.id}>
+              {group.rows.map((row) => (
+                <li class="rounded-xl border border-slate-200 bg-white p-3">
+                  <p class="font-semibold text-slate-900">{row.scene}</p>
+                  <dl class="mt-1.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                    <dt class="text-slate-500">計算</dt>
+                    <dd class="text-slate-900">{row.inputLabel}</dd>
+                    <dt class="text-slate-500">設定A</dt>
+                    <dd class="text-slate-700">
+                      {row.toolLabel}
+                      <span class="block font-semibold text-slate-900">→ {row.toolResult}</span>
+                    </dd>
+                    <dt class="text-slate-500">設定B</dt>
+                    <dd class="text-slate-700">
+                      {row.compareLabel}
+                      <span class={`block font-semibold ${row.gapCalendarDays !== 0 ? 'text-amber-800' : 'text-slate-900'}`}>
+                        → {row.compareResult}
+                      </span>
+                    </dd>
+                    {row.skippedHolidays.length > 0 && (
+                      <>
+                        <dt class="text-slate-500">Aで除いた平日</dt>
+                        <dd class="text-slate-700">{row.skippedHolidays.join('、')}</dd>
+                      </>
+                    )}
+                  </dl>
+                  <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+      <p class="mt-3 text-xs leading-relaxed text-slate-600">
+        ExcelやGoogleスプレッドシートのWORKDAY関数でも、祝日の一覧を3つ目の引数に渡せば同じ答えになります。ただし祝日の一覧は毎年作り直す必要があり、振替休日や国民の休日の入れ忘れがずれの原因になります。最後は、契約書の支払条件や相手の休業日で確かめてください。
+      </p>
+    </section>
+
     <section>
       <h2 class="text-lg font-bold text-slate-900">
         生成AIや暗算で最もミスが起きやすい「日本の連休跨ぎ・納期逆算・支払期日」を1画面で検算する理由

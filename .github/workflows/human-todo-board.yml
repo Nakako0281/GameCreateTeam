@@ -4,7 +4,6 @@ name: Human To-Do Board
 # github-actions[bot] が別アカウントとしてピン留めIssueを更新し、新規項目のみ @メンション通知する。
 on:
   schedule:
-    - cron: '0 0 * * 6' # Every Saturday 09:00 JST: weekly data sharing issue (#102) + board refresh
     - cron: '0 23 * * *' # Every day 08:00 JST: board refresh (waiting days)
   issues:
     types: [opened, closed, reopened, labeled, unlabeled]
@@ -36,10 +35,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
-
-      - name: Create weekly data sharing issue (Saturday)
-        if: github.event.schedule == '0 0 * * 6'
-        run: node scripts/human-todo-board.mjs weekly
 
       - name: Refresh human to-do board
         run: node scripts/human-todo-board.mjs board

@@ -204,7 +204,7 @@ const appVersion = getAppVersionInfo()
         </div>
 
         <div class="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-5 text-[11px] text-slate-500">
-          <p>&copy; 2026 {SITE_CONFIG.brandName}. 処理はすべてローカルブラウザ上で実行されます。</p>
+          <p>&copy; 2026 {SITE_CONFIG.brandName}（運営: {SITE_CONFIG.operatorName}）。処理はすべてローカルブラウザ上で実行されます。</p>
           <span
             data-testid="app-version"
             title={appVersion.builtAt ? `Build: ${appVersion.builtAt}` : undefined}

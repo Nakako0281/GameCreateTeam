@@ -1469,6 +1469,238 @@ export function calculatePaymentDueDate(
   }
 }
 
+export interface MonthEndPaymentRow {
+  year: number
+  month: number
+  monthEnd: string
+  /** 月末が銀行休業日でなければ null */
+  before: string | null
+  after: string | null
+}
+
+/**
+ * 「月末払い」の早見表。月末が銀行休業日（土日祝・12/31〜1/3）の月は、前後の営業日も返す。
+ */
+export function buildMonthEndPaymentRows(
+  startYear: number,
+  startMonth: number,
+  count: number
+): MonthEndPaymentRow[] {
+  const rules: HolidayRuleConfig = { ...getDefaultHolidayRules(), yearEndPreset: 'bank' }
+  return Array.from({ length: count }, (_, i) => {
+    const { year, month } = addMonthsClamped(startYear, startMonth, i, 'end')
+    const due = (holidayShift: HolidayShiftMode) => {
+      const result = calculatePaymentDueDate({
+        transactionDateIso: formatIsoDate({ year, month, day: 1 }),
+        closingDay: 'end',
+        monthOffset: 0,
+        paymentDay: 'end',
+        holidayShift,
+        rules,
+      })
+      if (!result.ok || !result.rawDueDateFormatted || !result.adjustedDueDateFormatted) {
+        throw new Error(result.error ?? `${year}年${month}月の月末を計算できません`)
+      }
+      return result
+    }
+    const before = due('before')
+    const shifted = before.shiftedDays !== 0
+    return {
+      year,
+      month,
+      monthEnd: before.rawDueDateFormatted!,
+      before: shifted ? before.adjustedDueDateFormatted! : null,
+      after: shifted ? due('after').adjustedDueDateFormatted! : null,
+    }
+  })
+}
+
+/** ツールページ「実際に計算した結果」に載せる1件（ADR-007 §3-2）。 */
+export interface BusinessDayTrialSide {
+  label: string
+  includeStartDay?: boolean
+  rules: Partial<HolidayRuleConfig>
+}
+
+export interface BusinessDayTrial {
+  id: string
+  scene: string
+  baseDateIso: string
+  offsetDays: number
+  /** ツールの設定（初期値に上書きする部分だけ） */
+  tool: BusinessDayTrialSide
+  /** 比べる数え方 */
+  compare: BusinessDayTrialSide
+  note: string
+}
+
+export interface BusinessDayTrialRow {
+  id: string
+  scene: string
+  inputLabel: string
+  toolLabel: string
+  toolResult: string
+  compareLabel: string
+  compareResult: string
+  /** 比べる数え方とのずれ（暦日。ツールの方が後なら正） */
+  gapCalendarDays: number
+  /** ツールの計算で飛ばした休日（例: 4/29 昭和の日） */
+  skippedHolidays: string[]
+  usesEstimatedEquinox: boolean
+  note: string
+}
+
+const WEEKEND_ONLY: BusinessDayTrialSide = {
+  label: '土日だけを除く（ExcelのWORKDAY関数に祝日を渡さないときと同じ）',
+  rules: { includeNationalHolidays: false },
+}
+const DEFAULT_SIDE_LABEL = '土日・祝日を除く（このツールの初期設定）'
+
+export const BUSINESS_DAY_FIXED_TRIALS: readonly BusinessDayTrial[] = [
+  {
+    id: 'gw-forward',
+    scene: '連休前の受注：ゴールデンウィークをまたぐ納期',
+    baseDateIso: '2027-04-28',
+    offsetDays: 5,
+    tool: { label: DEFAULT_SIDE_LABEL, rules: {} },
+    compare: WEEKEND_ONLY,
+    note: '祝日を除かないと、祝日の5月5日が納期になります。2027年は4月29日（木）と5月3日〜5日（月〜水）が祝日です。',
+  },
+  {
+    id: 'gw-backward',
+    scene: '納品日からの逆算：発注の締め切り',
+    baseDateIso: '2027-05-10',
+    offsetDays: -5,
+    tool: { label: DEFAULT_SIDE_LABEL, rules: {} },
+    compare: WEEKEND_ONLY,
+    note: '祝日を除かないと、締め切りが祝日の5月3日になります。本当の締め切りは6日早い4月27日です。',
+  },
+  {
+    id: 'silver-week',
+    scene: '9月の連休：敬老の日と秋分の日',
+    baseDateIso: '2027-09-17',
+    offsetDays: 3,
+    tool: { label: DEFAULT_SIDE_LABEL, rules: {} },
+    compare: WEEKEND_ONLY,
+    note: '2027年は9月20日（月）が敬老の日、9月23日（木）が秋分の日です。連休が2つに分かれるので見落としやすい週です。',
+  },
+  {
+    id: 'year-end-bank',
+    scene: '年末の振込：銀行の休業日を除く',
+    baseDateIso: '2026-12-25',
+    offsetDays: 5,
+    tool: {
+      label: '土日・祝日・銀行の年末年始（12/31〜1/3）を除く',
+      rules: { yearEndPreset: 'bank' },
+    },
+    compare: WEEKEND_ONLY,
+    note: '土日だけを除くと、元日の1月1日が答えになります。12月31日は祝日ではありませんが、銀行は休みです（銀行法施行令第5条）。',
+  },
+]
+
+export const BUSINESS_DAY_LIMIT_TRIALS: readonly BusinessDayTrial[] = [
+  {
+    id: 'start-day',
+    scene: '「受付から5営業日以内」：当日を数えるかどうか',
+    baseDateIso: '2027-01-08',
+    offsetDays: 5,
+    tool: { label: '当日を数えない（初期設定・WORKDAY関数と同じ）', rules: {} },
+    compare: { label: '当日を1日目に数える', includeStartDay: true, rules: {} },
+    note: '同じ「5営業日」でも、数え方で1営業日（この例では暦で3日）変わります。どちらが正しいかは、契約や社内の決まりで決まります。',
+  },
+  {
+    id: 'year-end-company',
+    scene: '年末年始の休み：会社によって違う',
+    baseDateIso: '2026-12-25',
+    offsetDays: 5,
+    tool: {
+      label: '銀行の年末年始（12/31〜1/3）',
+      rules: { yearEndPreset: 'bank' },
+    },
+    compare: {
+      label: '一般企業の例（12/29〜1/4）',
+      rules: { yearEndPreset: 'corporate' },
+    },
+    note: '祝日法で休みと決まっているのは1月1日だけです。相手の会社の休みが分からないと、答えは1つに決まりません。',
+  },
+  {
+    id: 'obon',
+    scene: 'お盆休み：会社の休業日は入れないと分からない',
+    baseDateIso: '2027-08-10',
+    offsetDays: 3,
+    tool: { label: DEFAULT_SIDE_LABEL, rules: {} },
+    compare: {
+      label: '土日・祝日・お盆（8/13〜8/15）を除く',
+      rules: { includeObon: true },
+    },
+    note: 'お盆は祝日ではありません。夏季休業や創立記念日などは、ツールの「独自休業日」に入れたときだけ除かれます。',
+  },
+  {
+    id: 'equinox-2028',
+    scene: '2028年の秋分の日：まだ確定していない祝日',
+    baseDateIso: '2028-09-21',
+    offsetDays: 1,
+    tool: { label: DEFAULT_SIDE_LABEL, rules: {} },
+    compare: WEEKEND_ONLY,
+    note: '2028年の春分の日・秋分の日は、2027年2月の官報で確定します。それまでは国立天文台の計算による予定日で数えており、画面にもその旨を表示します。',
+  },
+]
+
+function runBusinessDayTrialSide(trial: BusinessDayTrial, side: BusinessDayTrialSide) {
+  const result = calculateBusinessDayOffset({
+    baseDateIso: trial.baseDateIso,
+    offsetDays: trial.offsetDays,
+    includeStartDay: side.includeStartDay ?? false,
+    rules: { ...getDefaultHolidayRules(), ...side.rules },
+  })
+  if (!result.ok || !result.targetDateIso || !result.targetDateFormatted) {
+    throw new Error(result.error ?? `${trial.id} を計算できません`)
+  }
+  return result
+}
+
+const shortMonthDay = (iso: string) => {
+  const d = parseIsoDate(iso)
+  return d ? `${d.month}/${d.day}` : iso
+}
+
+export function buildBusinessDayTrialRows(
+  trials: readonly BusinessDayTrial[]
+): BusinessDayTrialRow[] {
+  return trials.map((trial) => {
+    const toolResult = runBusinessDayTrialSide(trial, trial.tool)
+    const compareResult = runBusinessDayTrialSide(trial, trial.compare)
+    const base = parseIsoDate(trial.baseDateIso)!
+    const direction = trial.offsetDays >= 0 ? '後' : '前'
+    const closedWeekdays = new Set(
+      trial.tool.rules.closedWeekdays ?? getDefaultHolidayRules().closedWeekdays
+    )
+    // 土日に重なる休日は、休日が無くても飛ばす日なので載せない
+    const skippedHolidays = [
+      ...(toolResult.skippedNationalHolidays ?? []),
+      ...(toolResult.skippedCompanyHolidays ?? []),
+    ]
+      .filter((h) => !closedWeekdays.has(getDayOfWeek(parseIsoDate(h.iso)!)))
+      .sort((a, b) => a.iso.localeCompare(b.iso))
+      .map((h) => `${shortMonthDay(h.iso)} ${h.name}`)
+    return {
+      id: trial.id,
+      scene: trial.scene,
+      inputLabel: `${formatJapaneseDate(base)}の${Math.abs(trial.offsetDays)}営業日${direction}`,
+      toolLabel: trial.tool.label,
+      toolResult: toolResult.targetDateFormatted!,
+      compareLabel: trial.compare.label,
+      compareResult: compareResult.targetDateFormatted!,
+      gapCalendarDays:
+        toEpochDays(parseIsoDate(toolResult.targetDateIso!)!) -
+        toEpochDays(parseIsoDate(compareResult.targetDateIso!)!),
+      skippedHolidays,
+      usesEstimatedEquinox: Boolean(toolResult.usesEstimatedEquinox),
+      note: trial.note,
+    }
+  })
+}
+
 /**
  * 月間ビジュアルカレンダー（日曜始まり・7列グリッド）用の純粋データを生成する。
  */

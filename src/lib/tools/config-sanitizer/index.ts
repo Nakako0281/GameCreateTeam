@@ -333,7 +333,7 @@ export function sanitizeConfig(
         let cur = sanitizeStringValue(line, tracker, options, `L${lineNum}`)
         // ログ中の key=value / key: value 形式も安全にマスク（直前がハイフン等の識別子続きにならないよう境界確認）
         cur = cur.replace(
-          /(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_.-]{1,40})(\s*(?:=|:)\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]\r\n]+)/g,
+          /(?<![A-Za-z0-9_.\-\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーＡ-Ｚａ-ｚ])([A-Za-z_\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}Ａ-Ｚａ-ｚ][A-Za-z0-9_.\-\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーＡ-Ｚａ-ｚ]{1,40})(\s*(?:=|:|：|＝)\s*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]\r\n、。]+)/gu,
           (
             full,
             kName: string,
@@ -351,7 +351,8 @@ export function sanitizeConfig(
               const afterMatch = fullLine
                 .slice(offset + full.length)
                 .trimStart()
-              const firstTokenAfter = afterMatch.split(/\s/)[0] || ''
+              // 引用符で囲まれたヘッダ（curl -H "Authorization: Bearer <REDACTED>"）の閉じ引用符などは除いて判定する
+              const firstTokenAfter = (afterMatch.split(/\s/)[0] || '').replace(/["'`,;)}\]]+$/, '')
               if (isAlreadyPlaceholder(firstTokenAfter)) {
                 return full
               }
