@@ -1,6 +1,8 @@
 ---
 title: "CSVをShift-JISで渡すと「?」に化ける文字。¥・𠮷・ダッシュ・見えない空白を先に探す"
-status: draft
+status: published
+published: 2026-12-20（note・人間が投稿。#159）
+url: https://note.com/nakako_0281/n/ncf08e516a876
 audience: 事務・経理の担当者
 platform: note（運営者のアカウント「nakako」で投稿・2026-12-18 人間決定）
 drafted: 2026-12-20
