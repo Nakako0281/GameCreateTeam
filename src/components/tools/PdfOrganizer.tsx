@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookOpen,
   CheckCircle2,
   Download,
   FileArchive,
@@ -37,6 +38,7 @@ import {
   MAX_ORGANIZER_TOTAL_PAGES,
   buildChunkedSplitGroups,
   buildOrganizedOutput,
+  collateFrontAndBackPages,
   describePaperSize,
   insertBlankPageAfter,
   inspectOrganizerSourcePdf,
@@ -48,6 +50,7 @@ import {
   rotateOrganizerPages,
   sortPagesByFilename,
   validateOrganizerFileAdd,
+  type CollateBackOrder,
   type OrganizerBuildResult,
   type OrganizerOutputMode,
   type OrganizerPageItem,
@@ -212,6 +215,12 @@ export default function PdfOrganizer() {
   const [isDraggingFile, setIsDraggingFile] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isBuilding, setIsBuilding] = useState(false)
+  const [frontFileId, setFrontFileId] = useState('')
+  const [backFileId, setBackFileId] = useState('')
+  const [collateMessage, setCollateMessage] = useState<{
+    tone: 'ok' | 'warn'
+    text: string
+  } | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [outputState, setOutputState] = useState<OutputViewState | null>(null)
 
@@ -273,6 +282,7 @@ export default function PdfOrganizer() {
   const clearOutputResult = () => {
     revokeOutputUrls()
     setOutputState(null)
+    setCollateMessage(null)
   }
 
   const resetAll = async () => {
@@ -461,6 +471,42 @@ export default function PdfOrganizer() {
     return null
   }, [outputMode, rangeSpec, pagesPerFile, activePages.length])
 
+  // 未選択・削除済みのファイルを指しているときは、読み込んだ順の1つ目と2つ目を使う
+  const frontSource = sources.find((s) => s.id === frontFileId) ?? sources[0]
+  const backSource =
+    sources.find((s) => s.id === backFileId && s.id !== frontSource?.id) ??
+    sources.find((s) => s.id !== frontSource?.id)
+
+  const handleCollate = (backOrder: CollateBackOrder) => {
+    if (!frontSource || !backSource) return
+    clearOutputResult()
+    const result = collateFrontAndBackPages(
+      pages,
+      frontSource.id,
+      backSource.id,
+      backOrder
+    )
+    if (result.frontCount === 0 || result.backCount === 0) {
+      setCollateMessage({
+        tone: 'warn',
+        text: '表面か裏面のページがすべて除外されているため、並べ替えていません。',
+      })
+      return
+    }
+    setPages(result.items)
+    setCollateMessage(
+      result.frontCount === result.backCount
+        ? {
+            tone: 'ok',
+            text: `表${result.frontCount}ページと裏${result.backCount}ページを交互に並べました。下の一覧で順番を確かめてください。`,
+          }
+        : {
+            tone: 'warn',
+            text: `表${result.frontCount}ページ・裏${result.backCount}ページで枚数が違います。読み飛ばしたページがあると途中から組み合わせがずれるため、下の一覧で確かめてください。`,
+          }
+    )
+  }
+
   const handleGenerate = async () => {
     setErrorMsg(null)
     setIsBuilding(true)
@@ -559,7 +605,7 @@ export default function PdfOrganizer() {
           </div>
           <div>
             <p className="text-sm font-bold text-slate-900">
-              複数のPDFファイルをドロップ、または追加して結合・分割
+              複数のPDFファイルをドロップ、または追加して結合・丁合・分割
             </p>
             <p className="mt-1 text-xs text-slate-500">
               最大 {MAX_ORGANIZER_FILES} ファイル・合計 {MAX_ORGANIZER_TOTAL_PAGES} ページ・
@@ -796,6 +842,104 @@ export default function PdfOrganizer() {
               )}
             </div>
           </section>
+
+          {/* 丁合（表面PDFと裏面PDFの交互結合） */}
+          {frontSource && backSource && (
+            <section
+              data-testid="organizer-collate"
+              aria-labelledby="organizer-collate-heading"
+              className="rounded-xl border border-slate-200 bg-white p-3.5"
+            >
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+                <h2
+                  id="organizer-collate-heading"
+                  className="text-sm font-bold text-slate-900"
+                >
+                  丁合：表面と裏面のPDFを交互に並べる
+                </h2>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                片面ずつスキャンした2つのPDFを、表1・裏1・表2・裏2…の順にします。
+              </p>
+
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                <label className="min-w-0 text-xs font-bold text-slate-800">
+                  表面のPDF
+                  <select
+                    data-testid="collate-front-select"
+                    value={frontSource.id}
+                    onChange={(e) => {
+                      // 裏面と同じファイルを選んだら、表と裏を入れ替える
+                      if (e.target.value === backSource.id) setBackFileId(frontSource.id)
+                      setFrontFileId(e.target.value)
+                      setCollateMessage(null)
+                    }}
+                    className="mt-1 block min-h-[44px] w-full truncate rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                  >
+                    {sources.map((src) => (
+                      <option key={src.id} value={src.id}>
+                        {src.fileName}（{src.pageCount}ページ）
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="min-w-0 text-xs font-bold text-slate-800">
+                  裏面のPDF
+                  <select
+                    data-testid="collate-back-select"
+                    value={backSource.id}
+                    onChange={(e) => {
+                      if (e.target.value === frontSource.id) setFrontFileId(backSource.id)
+                      setBackFileId(e.target.value)
+                      setCollateMessage(null)
+                    }}
+                    className="mt-1 block min-h-[44px] w-full truncate rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                  >
+                    {sources.map((src) => (
+                      <option key={src.id} value={src.id}>
+                        {src.fileName}（{src.pageCount}ページ）
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <p className="mt-3 text-xs font-bold text-slate-800">
+                裏面のPDFは、どのページから始まりますか？
+              </p>
+              <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => handleCollate('forward')}
+                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-sky-400"
+                >
+                  1枚目の裏から（並べる）
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCollate('reversed')}
+                  className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-sky-400"
+                >
+                  最後の紙の裏から（逆順にして並べる）
+                </button>
+              </div>
+
+              <p
+                role="status"
+                data-testid="collate-message"
+                className={
+                  collateMessage
+                    ? `mt-2.5 text-xs font-semibold leading-relaxed ${
+                        collateMessage.tone === 'ok' ? 'text-emerald-800' : 'text-amber-800'
+                      }`
+                    : 'sr-only'
+                }
+              >
+                {collateMessage?.text}
+              </p>
+            </section>
+          )}
 
           {/* 4. ページサムネイル・並べ替えグリッド（非DnDファースト・390px完全対応） */}
           <section

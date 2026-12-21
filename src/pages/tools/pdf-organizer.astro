@@ -2,13 +2,21 @@
 import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
 import PdfOrganizer from '../../components/tools/PdfOrganizer'
 import { getToolBySlug } from '../../data/tools'
+import { COLLATE_TRIALS, buildCollateTrialRows } from '../../lib/tools/pdf-organizer-trials'
 
 const tool = getToolBySlug('pdf-organizer')
-const seoTitle = 'PDF結合・分割・ページ並べ替え（メタデータ除去） | TemotoBox'
+// 「丁合を実際に試した結果」（ツール本体と同じ関数で作る・ADR-007 §3-2）
+const collateRows = buildCollateTrialRows(COLLATE_TRIALS)
+const seoTitle = 'PDFの丁合（交互結合）・結合・分割・並べ替え | TemotoBox'
 const seoDescription =
-  '入力PDFファイルをサーバーへ送信せず、ブラウザ内だけで複数PDFの結合・範囲分割・ZIP一括保存・ページ回転・白紙挿入を実行。作成者情報や注釈の除去と再スキャン結果も確認できます。'
+  '入力PDFファイルをサーバーへ送信せず、表面と裏面のPDFを交互に並べる丁合、複数PDFの結合・範囲分割・ページ回転・白紙挿入をブラウザ内だけで実行。作成者情報や注釈の除去も確認できます。'
 
 const faqs: FaqItem[] = [
+  {
+    question: '表面と裏面を別々にスキャンした2つのPDFを、正しいページ順の1つのPDFにできますか？',
+    answer:
+      'できます。2つのPDFを読み込むと「丁合」の欄が出るので、表面のPDFと裏面のPDFを選び、裏面が1枚目の裏から始まるか、最後の紙の裏から始まるかをボタンで選んでください。表1・裏1・表2・裏2…の順に並びます。枚数が違うときは警告を表示します。',
+  },
   {
     question: 'OS標準の「PDFとして印刷（保存）」機能でページを抜き出す方法とは何が違いますか？',
     answer:
@@ -39,6 +47,7 @@ const faqs: FaqItem[] = [
   featureList={[
     '入力PDFを外部へ送らず、複数PDFの結合・順序変更・不要ページ除外・白紙ページ挿入を無劣化で実行',
     'A4縦・A3横などの実寸・向きバッジ表示、両面スキャン向け偶数ページ180度一括回転、A4縦フィット統一',
+    '表面と裏面を別々にスキャンした2つのPDFを交互に並べる丁合（裏面が逆順のPDFにも対応）',
     '範囲指定分割（1-2, 3+5 等）およびページ数ごと全分割に対応し、2件以上は標準ZIPで一括保存',
     'ページ単位の注釈・外部アクション・XMP・除外ページ参照を剥離し、処理後再スキャン件数を表示',
   ]}
@@ -57,6 +66,53 @@ const faqs: FaqItem[] = [
       <p class="mt-2.5">
         TemotoBox の PDF ローカル結合・分割ツールは、入力PDFのページ定義オブジェクト単位で構造を読み解き、必要なページだけを新しいPDFコンテナへ組み直します。そのため、表組み・フォント・CAD図面のベクター線を劣化させずに順序変更や範囲抽出を行えます。さらに実寸と向きの判定により、A4縦の本体へA3横やB5、Letterサイズの別紙が混在した際もサムネイル上の用紙バッジで即座に違和感を発見でき、必要に応じて縦横比を保ったままA4縦サイズへ揃えて書き出せます。
       </p>
+    </section>
+
+    <section aria-labelledby="collate-guide">
+      <h2 id="collate-guide" class="text-lg font-bold text-slate-900">
+        PDFの丁合：片面ずつスキャンした表と裏を1冊に戻す
+      </h2>
+      <p class="mt-2.5">
+        丁合（ちょうあい）は、ばらばらのページを順番どおりに集めて1冊分にそろえる作業です。PDFで手間がかかるのは、片面しか読み取れないスキャナで両面の書類を取り込んだときです。表面だけのPDFと裏面だけのPDFに分かれるため、ふつうに結合すると「1・3・5・2・4・6」のような順番になります。
+      </p>
+      <ol class="mt-2.5 list-decimal space-y-1 pl-5">
+        <li>表面のPDFと裏面のPDFを、上のツールに両方読み込みます。</li>
+        <li>「丁合」の欄で、どちらが表面でどちらが裏面かを選びます。</li>
+        <li>裏面のPDFの1ページ目を見て、1枚目の裏か、最後の紙の裏かをボタンで選びます。</li>
+        <li>一覧で順番を確かめてから、PDFを生成します。</li>
+      </ol>
+      <p class="mt-2.5">
+        章ごとに分かれたPDFを順につなぐだけなら、丁合の欄は使わず「1つのPDFに結合・出力」で足ります。1冊ずつそろえて何部も印刷したい場合は、PDFではなくプリンター側の「部単位で印刷」の設定です。
+      </p>
+
+      <h3 id="collate-trials" class="mt-4 text-base font-bold text-slate-900">
+        実際に試した結果：そろう例・ずれる例
+      </h3>
+      <p class="mt-2">
+        両面3枚（6ページ）の書類を想定し、4通りのスキャンのしかたで並べ替えを試しました。数字は紙に印刷されたページ番号です。結果は、このページのツールと同じ処理でページの作成時に求めており、自動テストでも毎回確かめています（2026年12月21日に掲載）。
+      </p>
+      <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby="collate-trials">
+        {
+          collateRows.map((row) => (
+            <li class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
+              <p class="font-semibold text-slate-900">{row.scene}</p>
+              <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                <dt class="text-slate-500">表面のPDF</dt>
+                <dd class="text-slate-700">{row.front.join('・')}</dd>
+                <dt class="text-slate-500">裏面のPDF</dt>
+                <dd class="text-slate-700">{row.back.join('・')}</dd>
+                <dt class="text-slate-500">選んだボタン</dt>
+                <dd class="text-slate-700">{row.buttonLabel}</dd>
+                <dt class="text-slate-500">結果</dt>
+                <dd class={`font-semibold ${row.isCaution ? 'text-amber-800' : 'text-slate-900'}`}>
+                  {row.output.join('・')}
+                </dd>
+              </dl>
+              <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+            </li>
+          ))
+        }
+      </ul>
     </section>
 
     <details class="group rounded-xl border border-slate-200 bg-slate-50/50">

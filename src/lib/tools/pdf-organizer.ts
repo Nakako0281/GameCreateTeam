@@ -314,6 +314,52 @@ export function sortPagesByFilename(
   })
 }
 
+/** 裏面PDFのページの並び。reversed は、紙の束を裏返して続けて読み取り、最後の裏面から始まるもの */
+export type CollateBackOrder = 'forward' | 'reversed'
+
+export interface CollateResult {
+  items: OrganizerPageItem[]
+  frontCount: number
+  backCount: number
+}
+
+/**
+ * 表面だけのPDFと裏面だけのPDFを、表1・裏1・表2・裏2…の順に並べる（丁合）。
+ * 何度押しても同じ結果になるよう、現在の並びではなく各ファイルの元のページ順を使う。
+ * 枚数が違うときは余ったページを交互部分の後ろへ続け、対象外のページ
+ * （除外済み・白紙・ほかのファイル）は元の並びのまま最後へ残す。
+ */
+export function collateFrontAndBackPages(
+  items: OrganizerPageItem[],
+  frontFileId: string,
+  backFileId: string,
+  backOrder: CollateBackOrder
+): CollateResult {
+  const pick = (fileId: string) =>
+    items
+      .filter((it) => it.included && it.kind === 'source' && it.sourceFileId === fileId)
+      .sort((a, b) => a.originalPageNumber - b.originalPageNumber)
+
+  const fronts = pick(frontFileId)
+  const backs = pick(backFileId)
+  const result = { frontCount: fronts.length, backCount: backs.length }
+  if (frontFileId === backFileId || fronts.length === 0 || backs.length === 0) {
+    return { items, ...result }
+  }
+  if (backOrder === 'reversed') backs.reverse()
+
+  const collated: OrganizerPageItem[] = []
+  for (let i = 0; i < Math.max(fronts.length, backs.length); i++) {
+    if (i < fronts.length) collated.push(fronts[i])
+    if (i < backs.length) collated.push(backs[i])
+  }
+  const used = new Set(collated.map((it) => it.id))
+  return {
+    items: [...collated, ...items.filter((it) => !used.has(it.id))],
+    ...result,
+  }
+}
+
 /**
  * 分割範囲指定文字列を解析する。
  * カンマ/改行で分割ファイルを分け、同一ファイル内に複数区間を含める場合は "+" で連結する。
