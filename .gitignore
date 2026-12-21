@@ -34,3 +34,6 @@ playwright/.cache/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Photo-location experiment: files received from messaging apps
+docs/experiments/photo-location/received/
