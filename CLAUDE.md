@@ -27,7 +27,7 @@
 | :--- | :--- | :--- |
 | 憲法 | `AGENTS.md` | 本ファイルから常時読み込み |
 | 運用細則 | `.claude/rules/OPERATIONS.md` | 本ファイルから常時読み込み |
-| 専門メンバー 01〜06 | `.claude/agents/` | Agent ツールの `subagent_type` に名前を指定して招集: 01 `market-seo-strategist` / 02 `product-ux-architect` / 03 `security-privacy-officer` / 04 `fullstack-ssg-engineer` / 05 `devils-advocate-critic` / 06 `growth-qa-analyst` |
+| 専門メンバー 01・02・03・05 | `.claude/agents/` | 必要な場面だけ Agent ツールの `subagent_type` で招集（[ADR-008](docs/ADR/ADR-008-evidence-first-organization.md) §3）: 01 `external-evidence-researcher` / 02 `product-ux-architect` / 03 `security-privacy-officer` / 05 `devils-advocate-critic` |
 | 手順スキル | `.claude/skills/` | `/daily-ops`・`/new-tool`・`/audit-and-evolve`・`/autonomous-web-studio`（Skill ツールでも起動可） |
 | ハーネス | `.claude/settings.json` ＋ `scripts/hooks/` | SessionStart で乖離警告、PreToolUse で `main`/`dev` 直操作・自己マージを拒否、保護ファイル編集と `main` 宛てPRは人間確認 |
 | 一次ソース確認 | WebSearch / WebFetch | 料金・規約・法令など変化の速い事実は必ず公式一次ソースで確認する |
