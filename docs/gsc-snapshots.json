@@ -102,7 +102,7 @@
       { "url": "https://temotobox.com/tools/config-sanitizer/", "clicks": 0, "impressions": 1, "position": 7.0 }
     ],
     "queries": [
-      { "query": "pdf 丁合", "clicks": 0, "impressions": 39, "position": 83.5 },
+      { "query": "pdf 丁合", "clicks": 0, "impressions": 39, "position": 83.5, "peak_day_impressions": 38 },
       { "query": "生成ai 個人情報 マスキング", "clicks": 0, "impressions": 12, "position": 82.8 },
       { "query": "営業日 計算", "clicks": 0, "impressions": 7, "position": 26.6 },
       { "query": "営業日計算", "clicks": 0, "impressions": 5, "position": 21.6 },
