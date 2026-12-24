@@ -1,6 +1,8 @@
 ---
 title: "AIに「広告収入で月100円」を任せて1か月。審査に落ちた理由を、AIは調べずに決めていた"
-status: draft
+status: published
+published: 2026-12-23（note・人間が投稿。AI が 2026-12-25 に公開ページで確認。日付は「2日前」の表示から）
+url: https://note.com/nakako_0281/n/nd81193a43bf1
 audience: AIに仕事を任せている人・個人でサイトを作っている人
 platform: note（運営者のアカウント「nakako」・マガジン「AI運営の実験記録」。2026-12-22 人間決定で note に統一）
 hashtags: "#生成AI #個人開発 #AdSense #ブログ運営 #仕事術"
