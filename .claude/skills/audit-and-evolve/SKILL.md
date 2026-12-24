@@ -35,6 +35,10 @@ description: 週次振り返りと自己進化スキル。直近1週間のPR・I
    - 再発を機械的に防げるものは、コード改善（`scripts/audit-*.mjs` / `ops_github.mjs`・単体テスト・E2E）にする。**件数のノルマはない**（目標に効かないチェックを増やさない・`ADR-008`）。
    - **ルール退役・統合レビュー（Issue #56 / Sunset 3基準）**: `AGENTS.md` / `.claude/rules/OPERATIONS.md`（各90行予算）および運用仕組みについて、①ハーネス完全代替済み、②移行フェーズ完了、③2週間連続 `null`/発動ゼロの形骸化仕組み（「CLI強制へ昇格」か「廃止」の二択）を点検し、`docs/METRICS_LOG.md` の「週次ガバナンス・ルール予算監査ログ」へ実測行数と判断を記録する。
 
-4. **週次レポート記録（リモートCIリリースゲート）**:
+4. **記事の下書き（毎週・2026-12-25 人間決定）**: [`docs/promotions/README.md`](../../../docs/promotions/README.md) に従う。
+   - note: 翌週分の1本を下書きし、投稿を `owner:human` Issue に頼む（投稿の依頼は1つの Issue にまとめる）。前週分の公開を確かめ、URL を記録する。
+   - Qiita: その週の失敗・不具合・人間の指摘（良かった点も、従うと困った点も）を題材の一覧に足す。まとまった題材があれば下書きする。無理に毎週書かない。
+
+5. **週次レポート記録（リモートCIリリースゲート）**:
    - `docs/METRICS_LOG.md` と `docs/STATE.md` に今週の総括・来週の最優先3アクションを記録する。
    - 変更をブランチへコミットし、`npm run check:all` を通して Push・Draft PR 作成後、`node scripts/ops_github.mjs ready-pr <pr_number>` でリモートCIの全通過を実測確認してから報告する。
