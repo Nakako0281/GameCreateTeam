@@ -7,6 +7,7 @@ import {
   PDFStream,
   PDFString,
 } from 'pdf-lib'
+import { countImagesWithMetadata } from './pdf-image-metadata'
 import { PHONE_PATTERN_RE, isValidJapanesePhone, toHalfWidthDigitText } from './jp-number-text'
 
 export const MAX_PDF_FILE_BYTES = 50 * 1024 * 1024
@@ -104,6 +105,8 @@ export interface PdfStructureReport {
   pageLevelRiskCount: number
   dangerousActionCount: number
   totalAnnotations: number
+  /** 位置情報・機種名などの撮影情報が残る埋め込み写真（JPEG）の枚数 */
+  imageMetadataCount: number
   totalRiskItems: number
 }
 
@@ -626,8 +629,11 @@ export async function inspectPdfStructure(
     0
   )
 
+  const imageMetadataCount = countImagesWithMetadata(pdfDoc)
+
   const totalRiskItems =
     metadataEntries.length +
+    imageMetadataCount +
     totalAnnotations +
     pageLevelRiskCount +
     dangerousActionCount +
@@ -652,6 +658,7 @@ export async function inspectPdfStructure(
     pageLevelRiskCount,
     dangerousActionCount,
     totalAnnotations,
+    imageMetadataCount,
     totalRiskItems,
   }
 }

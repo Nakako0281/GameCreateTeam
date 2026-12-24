@@ -71,6 +71,7 @@ interface OutputDownloadItem {
   riskCount: number
   metadataCount: number
   annotationCount: number
+  imageMetadataCount: number
 }
 
 interface OutputViewState {
@@ -538,6 +539,7 @@ export default function PdfOrganizer() {
           riskCount: art.verification.totalRiskItems,
           metadataCount: art.verification.metadataEntries.length,
           annotationCount: art.verification.totalAnnotations,
+          imageMetadataCount: art.verification.imageMetadataCount,
         }
       })
 
@@ -1377,7 +1379,7 @@ export default function PdfOrganizer() {
               }`}
             >
               出力後リスク再検査: {outputState.totalOutputRiskItems} 件
-              {outputState.totalOutputRiskItems === 0 ? '（安全）' : '（除去OFF設定）'}
+              {outputState.totalOutputRiskItems === 0 ? '（検査した項目は残っていません）' : '（残っている項目があります）'}
             </span>
           </div>
 
@@ -1421,7 +1423,8 @@ export default function PdfOrganizer() {
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {item.pageCount} ページ・{formatPdfBytes(item.byteSize)}・メタデータ{' '}
-                    {item.metadataCount} 件・注釈 {item.annotationCount} 件
+                    {item.metadataCount} 件・注釈 {item.annotationCount} 件・写真の撮影情報{' '}
+                    {item.imageMetadataCount} 件
                   </p>
                 </div>
                 <a

@@ -6,6 +6,7 @@ import {
   PDFStream,
   degrees,
 } from 'pdf-lib'
+import { stripEmbeddedImageMetadata } from './pdf-image-metadata'
 import {
   formatPdfBytes,
   inspectPdfStructure,
@@ -668,6 +669,9 @@ async function assembleSingleOrganizedPdf(
     if (outDoc.catalog.has(PDFName.of('Metadata'))) {
       outDoc.catalog.delete(PDFName.of('Metadata'))
     }
+    // A4統一で埋め込んだページは flush で初めて実体になるため、先に確定させてから写真を調べる
+    await outDoc.flush()
+    stripEmbeddedImageMetadata(outDoc)
   }
 
   return outDoc.save({
