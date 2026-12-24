@@ -11,13 +11,14 @@ description: AutoGrowth Studio の標準運用ワークフロー全体。セッ�
 2. `npm run ops:status` を実行し、`branch_sync`・`human_action_queue`（人間タスク＋人間判断待ち）・`trusted_issues`（`open_human_issues` / `open_ai_issues` / `unlabeled_trusted_issues`）・`recently_closed_human_issues`・`trusted_pull_requests` を確認する（L-12 信頼境界厳守）。
 3. 重要制約を確認するため [`AGENTS.md`](../../../AGENTS.md) と `docs/POSTMORTEM_AND_LESSONS.md` の最新追記分を参照する。
 
-## 2. サブエージェント協働プロトコル（Adaptive）
-単独判断での見落としを防ぐため、`.claude/agents/` の 01〜06 のロールを意識し、重要設計・新規ツール企画・セキュリティ境界変更・リリース前監査・**ルール例外や人間指摘による方針反転検討時**には Agent ツール（`subagent_type` にエージェント名を指定）で以下を招集する：
-- 企画・SEO時: 01 `market-seo-strategist` ＋ 05 `devils-advocate-critic`
-- 実装・UI大幅変更時: 02 `product-ux-architect` ＋ 03 `security-privacy-officer`
-- 大規模リリース前・例外/方針再検討時: 05 `devils-advocate-critic` ＋ 03 `security-privacy-officer` ＋ 06 `growth-qa-analyst`
+## 2. サブエージェント協働プロトコル（`ADR-008` §3）
+調査・分析・決定・実装は統括（00）が一貫して行う。次の場面だけ Agent ツールで招集する：
+- 広く外の事例や反例を集めるとき: 01 `external-evidence-researcher`
+- 大きな画面変更: 02 `product-ux-architect`
+- 外部通信・CSP・信頼境界・法務文言に触れるとき: 03 `security-privacy-officer`
+- 賭けを決めるとき・判定するとき・方針を反転するとき: 05 `devils-advocate-critic`（結論を伏せ、原データの場所を渡す）
 
-※ 通常フロー内の Size S ドキュメント整備や軽微修正では不要な招集を行わず迅速にバッチ処理を進める。
+同じ AI の賛成は裏付けに数えない。数字は原データで、主張は外の資料で確かめる。
 
 ## 3. 人間との連携・エスカレーション
 - 役割分離・Tier 3➔2➔1 判定・提案型相談4点セット・反迎合ルールは [`AGENTS.md`](../../../AGENTS.md) §3 を正本とする。

@@ -28,7 +28,7 @@ const ALLOWED_KEYS = {
   snapshot: ['date', 'window_days', 'data_range', 'totals', 'pages', 'queries', 'index'],
   totals: ['clicks', 'impressions', 'ctr_percent', 'position'],
   pages: ['url', 'clicks', 'impressions', 'position'],
-  queries: ['query', 'clicks', 'impressions', 'position'],
+  queries: ['query', 'clicks', 'impressions', 'position', 'peak_day_impressions'],
   index: [
     'as_of',
     'published_urls',
@@ -49,6 +49,10 @@ export function publishedUrls(toolsSource) {
     .map((m) => m[1])
   return [...FIXED_PATHS, ...slugs.map((s) => `/tools/${s}/`)].map((p) => ORIGIN + p)
 }
+
+// 合計だけを見ると、1日に集中した表示を需要と読み違える（L-38）
+const PEAK_REQUIRED_FROM = '2026-12-22'
+const PEAK_MIN_IMPRESSIONS = 10
 
 function validateSnapshot(s) {
   const errors = []
@@ -71,6 +75,17 @@ function validateSnapshot(s) {
       if (!isCount(r?.clicks) || !isCount(r?.impressions) || !Number.isFinite(r?.position)) {
         errors.push(`${name} has a row without numeric clicks, impressions and position`)
       }
+    }
+  }
+
+  for (const q of list(s?.queries)) {
+    const peak = q?.peak_day_impressions
+    if (peak === undefined) {
+      if (s?.date >= PEAK_REQUIRED_FROM && q?.impressions >= PEAK_MIN_IMPRESSIONS) {
+        errors.push(`queries "${q.query}" needs peak_day_impressions; check the daily breakdown`)
+      }
+    } else if (!isCount(peak) || peak > q.impressions) {
+      errors.push(`queries "${q.query}" has an invalid peak_day_impressions`)
     }
   }
 
@@ -205,6 +220,22 @@ function mergeByCanonical(pages) {
   }))
 }
 
+/** 需要の根拠にしてはいけない検索語と、その理由（L-38） */
+export function findWeakDemandQueries(queries = []) {
+  return queries
+    .filter((q) => q.impressions >= PEAK_MIN_IMPRESSIONS)
+    .map((q) => {
+      const reasons = []
+      if (q.peak_day_impressions === undefined) reasons.push('日別の内訳が未確認')
+      else if (q.peak_day_impressions / q.impressions >= 0.5) {
+        reasons.push(`${q.impressions}回のうち${q.peak_day_impressions}回が1日に集中`)
+      }
+      if (q.position > 50) reasons.push('51位以下で、見た人がいるとは限らない')
+      return { query: q.query, reasons }
+    })
+    .filter((q) => q.reasons.length > 0)
+}
+
 /** 未登録ページ・前回差・#102 で合意した改善条件の該当ページを求める */
 export function analyzeSnapshot(current, previous, published) {
   const registered = new Set(current.index.registered_urls)
@@ -229,6 +260,7 @@ export function analyzeSnapshot(current, previous, published) {
       impressions: current.totals.impressions - previous.totals.impressions,
       clicks: current.totals.clicks - previous.totals.clicks,
     },
+    weak_demand_queries: findWeakDemandQueries(current.queries),
     // #102: 表示100回以上かつ 4〜15位
     ranking_candidates: pages.filter(
       (p) => p.impressions >= 100 && p.position >= 4 && p.position <= 15

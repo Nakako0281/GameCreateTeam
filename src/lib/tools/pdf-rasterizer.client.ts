@@ -110,12 +110,19 @@ export async function analyzePdfTextAndCandidates(
         )
         const widthPt = Math.max(4, rawItem.width || trimmedCount * fontHeight * 0.55)
 
+        // 縦書きの中の横倒しの数字や、回転したページでも枠が文字に重なるよう、進む向きを渡す
+        const advance = Math.hypot(tx[0], tx[1])
+        const dx = advance > 0 ? tx[0] / advance : 1
+        const dy = advance > 0 ? tx[1] / advance : 0
+        const ascent = fontHeight * 0.9
+
         boxes.push({
           str: rawItem.str,
-          xPt: tx[4],
-          yPt: tx[5] - fontHeight * 0.9,
+          xPt: tx[4] + dy * ascent,
+          yPt: tx[5] - dx * ascent,
           widthPt,
           heightPt: fontHeight * 1.15,
+          direction: [dx, dy],
         })
       }
 

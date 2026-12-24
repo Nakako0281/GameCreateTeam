@@ -5,6 +5,7 @@ import {
   analyzeSnapshot,
   auditGscSnapshots,
   findUncoveredPages,
+  findWeakDemandQueries,
   publishedUrls,
 } from '../../scripts/gsc-report.mjs'
 
@@ -33,6 +34,27 @@ const audit = (list: unknown[], metricsText = '') =>
     snapshotText: JSON.stringify(list),
     metricsText: `## 週次データ記録テーブル\n${metricsText}\n## 自律度KPI\n| **Week 1** (別の表) |`,
   })
+
+describe('検索語を需要の根拠にしてよいか（L-38）', () => {
+  const q = (over = {}) => ({ query: 'pdf 丁合', clicks: 0, impressions: 39, position: 20, ...over })
+
+  it('1日に集中した語・日別を見ていない語・順位の低い語に警告する', () => {
+    const reasons = (over: object) => findWeakDemandQueries([q(over)])[0]?.reasons.join()
+    expect(reasons({ peak_day_impressions: 38 })).toContain('39回のうち38回が1日に集中')
+    expect(reasons({})).toContain('未確認')
+    expect(reasons({ peak_day_impressions: 3, position: 83.5 })).toContain('51位以下')
+    expect(findWeakDemandQueries([q({ peak_day_impressions: 3 })])).toEqual([])
+    expect(findWeakDemandQueries([q({ impressions: 9 })])).toEqual([])
+  })
+
+  it('2026-12-22 以降の記録では、日別の最大値がないと失敗する', () => {
+    const at = (date: string, query: object) => audit([{ ...snapshot(), date, queries: [query] }]).join()
+    expect(at('2026-12-27', q())).toContain('needs peak_day_impressions')
+    expect(at('2026-12-27', q({ peak_day_impressions: 3 }))).toBe('')
+    expect(at('2026-12-27', q({ peak_day_impressions: 40 }))).toContain('invalid')
+    expect(at('2026-12-20', q())).toBe('')
+  })
+})
 
 describe('auditGscSnapshots（L-35）', () => {
   it('リポジトリの実データが検査を通る', () => {

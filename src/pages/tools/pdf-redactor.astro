@@ -2,8 +2,16 @@
 import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
 import PdfRedactor from '../../components/tools/PdfRedactor'
 import { getToolBySlug } from '../../data/tools'
+import {
+  CANDIDATE_TRIALS,
+  REDACTION_METHOD_TRIALS,
+  REDACTION_TRIAL_TEXT,
+  buildCandidateTrialRows,
+} from '../../lib/tools/pdf-redactor-trials'
 
 const tool = getToolBySlug('pdf-redactor')
+// 「実際に試した結果」（候補の検出はツール本体と同じ関数で作る・ADR-007 §3-2）
+const candidateRows = buildCandidateTrialRows(CANDIDATE_TRIALS)
 const seoTitle = 'PDF黒塗り・墨消し＆メタデータ完全削除 | TemotoBox'
 const seoDescription =
   '機密PDFファイルをサーバーへ送信せず、ブラウザ内で画像化して黒塗りを物理焼付け。文字データのコピペ・検索による情報漏洩を防ぎ、Info/XMPメタデータ削除と処理後0件の再検証結果まで一画面で確認できます。'
@@ -13,6 +21,11 @@ const faqs: FaqItem[] = [
     question: 'PDFの文字の上に黒い図形を乗せて隠す方法と、本ツールの「真の墨消し」は何が違いますか？',
     answer:
       'PDF編集ソフトで黒い矩形図形や注釈レイヤーを重ねただけでは、下層に元のテキストデータや検索インデックスがそのまま残ります。受け取り手が文字をドラッグ選択してコピー＆ペーストしたり、Ctrl+Fで検索したり、図形を移動させたりすると隠した内容が露出します。本ツールはページを画像へラスタライズして黒塗りをピクセルへ焼き付けるため、該当部分の文字データ自体が物理的に存在しなくなります。',
+  },
+  {
+    question: 'PDFの墨消しは、あとから解除して元の文字を読めますか？',
+    answer:
+      '隠し方によります。黒い図形や注釈を重ねただけのPDFは、文字のコピーや図形の削除で元の内容が読めてしまいます。本ツールで書き出したPDFは、黒塗りした部分の文字も画像も残らないため、そのPDFから元に戻すことはできません。あとで見直せるよう、黒塗り前の原本は別に保管してください。',
   },
   {
     question: '契約書や源泉徴収票など、社外秘のPDFファイルをブラウザで読み込んでも外部に漏れませんか？',
@@ -60,6 +73,56 @@ const faqs: FaqItem[] = [
       <p class="mt-2.5">
         TemotoBox の PDF 真の墨消しツールは、印刷して再スキャンする工程と本質的に同じ「ページ画像化（ラスタライズ）による物理的な情報破棄」をブラウザのメモリ内だけで再現します。しかもクラウド型の無料PDF変換サービスとは異なり、機密を含む原本ファイルを第三者サーバーへ預けることなく、端末内のみで安全な墨消しとメタデータ消去を完結できます。
       </p>
+    </section>
+
+    <section aria-labelledby="redaction-trials">
+      <h2 id="redaction-trials" class="text-lg font-bold text-slate-900">
+        実際に試した結果：文字が残る隠し方・残らない隠し方
+      </h2>
+      <p class="mt-2.5">
+        「<span class="font-mono">{REDACTION_TRIAL_TEXT}</span>」と書いたPDFを4通りの方法で隠し、できあがったPDFから文字を取り出せるかを試しました。番号は架空のものです。同じ手順を自動テストでも毎回くり返して確かめています（2026年12月21日に掲載）。
+      </p>
+      <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby="redaction-trials">
+        {
+          REDACTION_METHOD_TRIALS.map((row) => (
+            <li class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
+              <p class="font-semibold text-slate-900">{row.scene}</p>
+              <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                <dt class="text-slate-500">取り出せた文字</dt>
+                <dd class={`break-all font-semibold ${row.isCaution ? 'font-mono text-amber-800' : 'text-slate-900'}`}>
+                  {row.extracted || 'なし（0文字）'}
+                </dd>
+              </dl>
+              <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+            </li>
+          ))
+        }
+      </ul>
+
+      <h3 id="candidate-trials" class="mt-4 text-base font-bold text-slate-900">
+        黒塗り候補の自動検出：出るもの・出ないもの
+      </h3>
+      <p class="mt-2">
+        PDFを読み込むと、電話番号などを黒塗りの候補として表示します。書類でよくある4つの書き方を、このページのツールと同じ処理に通した結果です。候補に出ないものは、手で枠を付ける必要があります。
+      </p>
+      <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby="candidate-trials">
+        {
+          candidateRows.map((row) => (
+            <li class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
+              <p class="font-semibold text-slate-900">{row.scene}</p>
+              <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                <dt class="text-slate-500">書類の文字</dt>
+                <dd class="break-all text-slate-700">{row.text}</dd>
+                <dt class="text-slate-500">出た候補</dt>
+                <dd class={`font-semibold ${row.isCaution ? 'text-amber-800' : 'text-slate-900'}`}>
+                  {row.found.length > 0 ? row.found.join('・') : 'なし'}
+                </dd>
+              </dl>
+              <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+            </li>
+          ))
+        }
+      </ul>
     </section>
 
     <details class="group rounded-xl border border-slate-200 bg-slate-50/50">

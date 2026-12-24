@@ -661,6 +661,21 @@ testToolInteraction('/tools/pdf-organizer/', async (page) => {
   await expect(page.getByTestId('organizer-before-risk-count')).toContainText('件検出')
   expect(await page.getByTestId('organizer-page-card').count()).toBe(3)
 
+  // 丁合: 表2ページ・裏1ページのサンプルを交互に並べ、枚数違いの警告を出す
+  const collate = page.getByTestId('organizer-collate')
+  const secondCard = page.getByTestId('organizer-page-card').nth(1)
+  const backName = await page
+    .getByTestId('collate-back-select')
+    .locator('option:checked')
+    .innerText()
+  await collate.getByRole('button', { name: '1枚目の裏から' }).click()
+  await expect(page.getByTestId('collate-message')).toContainText('表2ページ・裏1ページ')
+  await expect(secondCard).toContainText(backName.split('（')[0])
+  // 裏面と同じファイルを表面に選ぶと、表と裏が入れ替わる
+  const backId = await page.getByTestId('collate-back-select').inputValue()
+  await page.getByTestId('collate-front-select').selectOption(backId)
+  await expect(page.getByTestId('collate-back-select')).not.toHaveValue(backId)
+
   await page.getByTestId('generate-organized-pdf-btn').click()
   await expect(page.getByTestId('organizer-output-result')).toBeVisible({ timeout: 20000 })
   await expect(page.getByTestId('organizer-after-risk-count')).toContainText('0 件')

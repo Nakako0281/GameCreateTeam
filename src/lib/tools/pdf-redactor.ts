@@ -7,6 +7,8 @@ import {
   PDFStream,
   PDFString,
 } from 'pdf-lib'
+import { countImagesWithMetadata } from './pdf-image-metadata'
+import { PHONE_PATTERN_RE, isValidJapanesePhone, toHalfWidthDigitText } from './jp-number-text'
 
 export const MAX_PDF_FILE_BYTES = 50 * 1024 * 1024
 export const WARN_PDF_FILE_BYTES = 20 * 1024 * 1024
@@ -103,6 +105,8 @@ export interface PdfStructureReport {
   pageLevelRiskCount: number
   dangerousActionCount: number
   totalAnnotations: number
+  /** 位置情報・機種名などの撮影情報が残る埋め込み写真（JPEG）の枚数 */
+  imageMetadataCount: number
   totalRiskItems: number
 }
 
@@ -112,6 +116,8 @@ export interface PdfTextItemBox {
   yPt: number
   widthPt: number
   heightPt: number
+  /** 文字が進む向き（左上原点の単位ベクトル）。省略時は横書き [1, 0]。xPt / yPt は文字から見た左上の角 */
+  direction?: [number, number]
 }
 
 export interface PiiTextCandidate {
@@ -159,6 +165,7 @@ const PII_TEXT_PATTERNS: {
   category: PiiTextCandidate['category']
   categoryLabel: string
   regex: RegExp
+  isValid?: (matched: string) => boolean
 }[] = [
   {
     category: 'secret',
@@ -182,6 +189,13 @@ const PII_TEXT_PATTERNS: {
     regex: /(?<![0-9-])(?:0\d{1,4}-\d{1,4}-\d{3,4}|(?:\+81|0)[789]0-?\d{4}-?\d{4})(?![0-9-])/g,
   },
   {
+    // 括弧・空白区切り・+81 など、上の書き方以外の電話番号（桁数を確かめて採用する）
+    category: 'phone',
+    categoryLabel: '電話番号',
+    regex: PHONE_PATTERN_RE,
+    isValid: isValidJapanesePhone,
+  },
+  {
     category: 'myNumber',
     categoryLabel: 'マイナンバー候補 (12桁)',
     regex: /(?<![0-9-])\d{4}[-\s]?\d{4}[-\s]?\d{4}(?![0-9-])/g,
@@ -189,7 +203,7 @@ const PII_TEXT_PATTERNS: {
   {
     category: 'postalCode',
     categoryLabel: '郵便番号',
-    regex: /〒?\s?\d{3}-\d{4}(?![0-9-])/g,
+    regex: /(?<![0-9-])〒?\s?\d{3}-\d{4}(?![0-9-])/g,
   },
   {
     category: 'ipv4',
@@ -615,8 +629,11 @@ export async function inspectPdfStructure(
     0
   )
 
+  const imageMetadataCount = countImagesWithMetadata(pdfDoc)
+
   const totalRiskItems =
     metadataEntries.length +
+    imageMetadataCount +
     totalAnnotations +
     pageLevelRiskCount +
     dangerousActionCount +
@@ -641,6 +658,7 @@ export async function inspectPdfStructure(
     pageLevelRiskCount,
     dangerousActionCount,
     totalAnnotations,
+    imageMetadataCount,
     totalRiskItems,
   }
 }
@@ -649,6 +667,86 @@ function maskCandidatePreview(raw: string): string {
   const compact = raw.trim()
   if (compact.length <= 6) return '••••••'
   return `${compact.slice(0, 3)}•••${compact.slice(-2)}`
+}
+
+/** 全角は半角の2倍の幅として数える（枠の位置を文字数ではなく見た目の幅から求めるため） */
+function textWidthUnits(text: string): number {
+  let units = 0
+  for (const ch of text) {
+    units += /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF01-\uFF60\uFFE0-\uFFE6]/.test(ch) || ch.length > 1 ? 2 : 1
+  }
+  return units
+}
+
+interface JoinedTextLine {
+  text: string
+  parts: { item: PdfTextItemBox; start: number }[]
+}
+
+/**
+ * 途中で太字や書体が変わると、1つの番号でもPDFの中では別々の文字列に分かれる。
+ * 同じ行ですき間なく続く文字列をつないでから探せるようにする。
+ */
+function joinAdjacentTextItems(items: PdfTextItemBox[]): JoinedTextLine[] {
+  const lines: JoinedTextLine[] = []
+  let prev: PdfTextItemBox | null = null
+
+  for (const item of items) {
+    if (!item.str || item.widthPt <= 0 || item.heightPt <= 0) continue
+    const [dx, dy] = item.direction ?? [1, 0]
+    const line = lines[lines.length - 1]
+    let continues = false
+    if (prev && line) {
+      const [pdx, pdy] = prev.direction ?? [1, 0]
+      const relX = item.xPt - prev.xPt
+      const relY = item.yPt - prev.yPt
+      const gap = relX * pdx + relY * pdy - prev.widthPt
+      const shift = -relX * pdy + relY * pdx
+      const limit = Math.min(prev.heightPt, item.heightPt) * 0.25
+      continues =
+        Math.abs(pdx - dx) < 0.01 &&
+        Math.abs(pdy - dy) < 0.01 &&
+        Math.abs(gap) <= limit &&
+        Math.abs(shift) <= limit
+    }
+    if (continues) {
+      line.parts.push({ item, start: line.text.length })
+      line.text += item.str
+    } else {
+      lines.push({ text: item.str, parts: [{ item, start: 0 }] })
+    }
+    prev = item
+  }
+  return lines
+}
+
+/** 行の start〜end 文字目を囲む範囲（pt・左上原点）。向きのある文字にも対応する */
+function measureTextSpan(line: JoinedTextLine, start: number, end: number) {
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+
+  for (const { item, start: partStart } of line.parts) {
+    const from = Math.max(0, start - partStart)
+    const to = Math.min(item.str.length, end - partStart)
+    if (from >= to) continue
+    const total = Math.max(1, textWidthUnits(item.str))
+    const a = (item.widthPt * textWidthUnits(item.str.slice(0, from))) / total
+    const b = (item.widthPt * textWidthUnits(item.str.slice(0, to))) / total
+    const [dx, dy] = item.direction ?? [1, 0]
+    for (const along of [a, b]) {
+      for (const across of [0, item.heightPt]) {
+        const x = item.xPt + dx * along - dy * across
+        const y = item.yPt + dy * along + dx * across
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+    }
+  }
+  return { left, top, right, bottom }
 }
 
 export function detectPiiCandidatesFromTextItems(
@@ -662,18 +760,17 @@ export function detectPiiCandidatesFromTextItems(
   const candidates: PiiTextCandidate[] = []
   let seq = 1
 
-  for (const item of items) {
-    const text = item.str
-    if (!text || text.trim().length < 4 || item.widthPt <= 0 || item.heightPt <= 0) {
-      continue
-    }
-
+  for (const line of joinAdjacentTextItems(items)) {
+    if (line.text.trim().length < 4) continue
+    // 1文字→1文字の置き換えなので、見つけた位置は元の文字列とずれない
+    const text = toHalfWidthDigitText(line.text)
     const occupiedRanges: [number, number][] = []
 
     for (const pattern of PII_TEXT_PATTERNS) {
       pattern.regex.lastIndex = 0
       let match: RegExpExecArray | null
       while ((match = pattern.regex.exec(text)) !== null) {
+        if (pattern.isValid && !pattern.isValid(match[0])) continue
         const start = match.index
         const end = start + match[0].length
         const overlaps = occupiedRanges.some(
@@ -682,20 +779,15 @@ export function detectPiiCandidatesFromTextItems(
         if (overlaps) continue
         occupiedRanges.push([start, end])
 
-        const totalChars = Math.max(1, text.length)
-        const startRatio = start / totalChars
-        const spanRatio = (end - start) / totalChars
-
-        const boxXPt = item.xPt + item.widthPt * startRatio
-        const boxWidthPt = Math.max(6, item.widthPt * spanRatio)
-
-        const padX = 0.004
+        const span = measureTextSpan(line, start, end)
+        // 書体ごとの字幅の差で端の文字がはみ出さないよう、少し外側まで囲む
+        const padX = 0.006
         const padY = 0.003
         const norm = normalizeRectCoords(
-          boxXPt / pageWidthPt - padX,
-          item.yPt / pageHeightPt - padY,
-          (boxXPt + boxWidthPt) / pageWidthPt + padX,
-          (item.yPt + item.heightPt) / pageHeightPt + padY
+          span.left / pageWidthPt - padX,
+          span.top / pageHeightPt - padY,
+          span.right / pageWidthPt + padX,
+          span.bottom / pageHeightPt + padY
         )
 
         if (norm.width <= 0 || norm.height <= 0) continue

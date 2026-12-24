@@ -8,6 +8,7 @@ import {
   buildChunkedSplitGroups,
   buildOrganizedOutput,
   buildZipArchive,
+  collateFrontAndBackPages,
   computeCrc32,
   describePaperSize,
   insertBlankPageAfter,
@@ -19,6 +20,7 @@ import {
   rotateOrganizerPages,
   validateOrganizerFileAdd,
 } from '../pdf-organizer'
+import { COLLATE_TRIALS, buildCollateTrialRows } from '../pdf-organizer-trials'
 
 async function buildDirtySamplePdf(options: {
   title: string
@@ -319,5 +321,73 @@ describe('pdf-organizer pure TS engine', () => {
 
     const reversed = reverseIncludedPages(rotated)
     expect(reversed.map((p) => p.originalPageNumber)).toEqual([4, 3, 2, 1])
+  })
+})
+
+describe('collateFrontAndBackPages（丁合）', () => {
+  async function loadPair(frontPages: number, backPages: number) {
+    // ページ幅を1ptずつ変え、出力PDFでどのページかを見分ける
+    const build = async (count: number, baseWidth: number) => {
+      const doc = await PDFDocument.create()
+      for (let i = 0; i < count; i++) doc.addPage([baseWidth + i, 800])
+      return doc.save()
+    }
+    const front = await inspectOrganizerSourcePdf(await build(frontPages, 500), 'front.pdf', 'f')
+    const back = await inspectOrganizerSourcePdf(await build(backPages, 600), 'back.pdf', 'b')
+    return { front, back, pages: [...front.pages, ...back.pages] }
+  }
+  const ids = (items: { id: string }[]) => items.map((it) => it.id)
+
+  it('reverses the back side and writes the pages to the output PDF in that order', async () => {
+    const { front, back, pages } = await loadPair(3, 3)
+    const { items } = collateFrontAndBackPages(pages, 'f', 'b', 'reversed')
+    expect(ids(items)).toEqual(['f-p1', 'b-p3', 'f-p2', 'b-p2', 'f-p3', 'b-p1'])
+
+    const built = await buildOrganizedOutput({
+      sources: [front.source, back.source],
+      items,
+      mode: 'merge',
+      stripMetadataAndRisks: true,
+      normalizeToA4Portrait: false,
+      anonymizeFilename: true,
+    })
+    const out = await PDFDocument.load(built.artifacts[0].bytes)
+    expect(out.getPages().map((p) => p.getWidth())).toEqual([500, 602, 501, 601, 502, 600])
+  })
+
+  it('gives the same result however often, or after whichever order, it is pressed', async () => {
+    const { pages } = await loadPair(3, 3)
+    const forward = collateFrontAndBackPages(pages, 'f', 'b', 'forward').items
+    const reversed = collateFrontAndBackPages(forward, 'f', 'b', 'reversed').items
+    expect(ids(collateFrontAndBackPages(reversed, 'f', 'b', 'forward').items)).toEqual(ids(forward))
+  })
+
+  it('keeps every page once when counts differ or pages are excluded, blank or from other files', async () => {
+    const { pages } = await loadPair(4, 2)
+    const other = { ...pages[0], id: 'x-p1', sourceFileId: 'x' }
+    const mixed = insertBlankPageAfter([other, ...pages], null, 'blank-1').map((it) =>
+      it.id === 'f-p2' ? { ...it, included: false } : it
+    )
+    const result = collateFrontAndBackPages(mixed, 'f', 'b', 'forward')
+    expect([result.frontCount, result.backCount]).toEqual([3, 2])
+    expect(ids(result.items)).toEqual([
+      'f-p1', 'b-p1', 'f-p3', 'b-p2', 'f-p4', 'x-p1', 'f-p2', 'blank-1',
+    ])
+  })
+
+  it('leaves the order untouched when either side has no usable page', async () => {
+    const { pages } = await loadPair(2, 2)
+    const noBack = pages.map((it) => (it.sourceFileId === 'b' ? { ...it, included: false } : it))
+    expect(collateFrontAndBackPages(noBack, 'f', 'b', 'forward').items).toBe(noBack)
+    expect(collateFrontAndBackPages(pages, 'f', 'f', 'forward').items).toBe(pages)
+  })
+
+  it('pins the results shown on the tool page', () => {
+    expect(buildCollateTrialRows(COLLATE_TRIALS).map((r) => [r.id, r.output.join('・')])).toEqual([
+      ['flip-stack', '1・2・3・4・5・6'],
+      ['same-order', '1・2・3・4・5・6'],
+      ['wrong-button', '1・6・3・4・5・2'],
+      ['blank-skipped', '1・2・3・6・5'],
+    ])
   })
 })

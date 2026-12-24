@@ -135,6 +135,7 @@ export const TOOLS: ToolDefinition[] = [
       'PDF 結合 サーバー送信なし',
       'PDF 分割 ローカル ZIP',
       'PDF ページ並べ替え 回転',
+      'PDF 丁合 交互 結合',
       'PDF メタデータ 削除 結合',
     ],
     iconKey: 'files',

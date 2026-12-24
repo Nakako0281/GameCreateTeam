@@ -5,12 +5,15 @@ import {
   BOARD_LABEL,
   BOARD_LABELS,
   collectHumanTodos,
+  extractProgressBlock,
   findNewItems,
   jstDateString,
   parseBoardKeys,
   renderBoardBody,
   renderNotificationComment,
+  renderProgressBlock,
   selectBoardIssue,
+  withProgressBlock,
 } from '../../scripts/human-todo-board.mjs'
 import { OWNER, REPO } from '../../scripts/ops_github.mjs'
 
@@ -157,5 +160,55 @@ describe('human to-do board workflow wiring', () => {
     expect(wf).toMatch(/issues:\s*write/)
     expect(wf).not.toMatch(/contents:\s*write/)
     expect(wf).not.toContain('pull_request_target')
+  })
+})
+
+describe('progress table on the board', () => {
+  const data = JSON.parse(fs.readFileSync(path.resolve('docs/progress.json'), 'utf8'))
+  const at = Date.parse('2026-12-25T01:00:00Z')
+
+  it('renders the committed progress file from counted numbers', () => {
+    const block = renderProgressBlock(data, { nowMs: at })
+    expect(block).toContain('残り')
+    for (const stage of data.stages) expect(block).toContain(stage.label)
+  })
+
+  it('shows days left, percentages, and late stages without an overall percentage', () => {
+    const stage = { unit: '件', waiting: '返事', label: 'A', done: 2, total: 3, due: '2026-12-24' }
+    const block = renderProgressBlock(
+      {
+        updated: '2026-12-25',
+        goal: { label: '目標', start: '2026-11-21', deadline: '2027-02-20' },
+        metrics: [{ label: 'クリック', value: 4, target: 100, unit: '件', as_of: '2026-12-20' }],
+        stages: [stage, { ...stage, label: 'B', done: 3 }],
+        recent: ['作業'],
+      },
+      { nowMs: at }
+    )
+    expect(block).toContain('残り57日')
+    expect(block).toContain('2段階のうち1つ完了')
+    expect(block).toContain('██████░░░░ 66%（2/3件） | 2026-12-24（**遅れ**） | 返事')
+    expect(block).toContain('██████████ 100%（3/3件） | 完了 |')
+    expect(block).toContain('░░░░░░░░░░ 4%')
+  })
+
+  it('rejects numbers that cannot be a percentage', () => {
+    const broken = { ...data, stages: [{ ...data.stages[0], total: 0 }] }
+    expect(() => renderProgressBlock(broken, { nowMs: at })).toThrow()
+  })
+
+  it('keeps the table when the bot refreshes the to-do list, and replaces it in place', () => {
+    const first = renderProgressBlock(data, { nowMs: at })
+    const board = withProgressBlock(renderBoardBody([], { nowMs: at }), first)
+    expect(board.startsWith(first)).toBe(true)
+    const items = collectHumanTodos({ nowMs: at, openIssues: [issue(1, ['owner:human'])], pulls: [] })
+    const refreshed = withProgressBlock(renderBoardBody(items, { nowMs: at }), extractProgressBlock(board))
+    expect(extractProgressBlock(refreshed)).toBe(first)
+    expect(parseBoardKeys(refreshed)).toEqual(['issue-1'])
+    const next = first.replace('時点', '更新')
+    const replaced = withProgressBlock(refreshed, next)
+    expect(extractProgressBlock(replaced)).toBe(next)
+    expect(replaced.split('progress:start')).toHaveLength(2)
+    expect(extractProgressBlock('')).toBe('')
   })
 })
