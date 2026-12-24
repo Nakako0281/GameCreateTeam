@@ -23,6 +23,7 @@
     "audit:ci-parity": "node scripts/audit-ci-parity.mjs",
     "check:all": "npm run audit:ci-parity && npm run typecheck && npm run test && npm run build && npm run audit:security && npm run audit:seo && npm run audit:memory && npm run test:e2e && npm run test:e2e:ads",
     "ops:status": "node scripts/ops_github.mjs status",
+    "ops:progress": "node scripts/human-todo-board.mjs progress",
     "ops:autonomy": "node scripts/ops_github.mjs autonomy-report",
     "ops:gsc": "node scripts/gsc-report.mjs",
     "ops:labels": "node scripts/ops_github.mjs ensure-labels",
