@@ -413,6 +413,32 @@ export async function githubGraphql(query, variables = {}) {
   return payload.data
 }
 
+/**
+ * PR を Ready にする。Claude Code のクラウド環境では GitHub GraphQL が使えず、エラー文が代わりの REST 経路を
+ * 案内する（2026-12-28 に PR #172 で確認）。その案内があるときだけ REST を使い、他の失敗はそのまま投げる。
+ * 呼び出し側で CI と PR 本文の検査を終えてから使うこと。
+ */
+export async function markPullRequestReady(
+  pr,
+  { graphql = githubGraphql, rest = githubRequest } = {}
+) {
+  try {
+    const data = await graphql(
+      `mutation($id: ID!) {
+        markPullRequestReadyForReview(input: { pullRequestId: $id }) {
+          pullRequest { number isDraft url }
+        }
+      }`,
+      { id: pr.node_id }
+    )
+    return Boolean(data?.markPullRequestReadyForReview?.pullRequest?.isDraft)
+  } catch (err) {
+    if (!String(err?.message || err).includes('/ccr/ready_for_review')) throw err
+    const res = await rest(`/pulls/${pr.number}/ccr/ready_for_review`, 'POST')
+    return res?.draft !== false
+  }
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -2046,17 +2072,7 @@ async function main() {
       let readyPromoted = false
       let currentDraft = pr.draft
       if (pr.draft) {
-        const gqlData = await githubGraphql(
-          `mutation($id: ID!) {
-            markPullRequestReadyForReview(input: { pullRequestId: $id }) {
-              pullRequest { number isDraft url }
-            }
-          }`,
-          { id: pr.node_id }
-        )
-        currentDraft = Boolean(
-          gqlData?.markPullRequestReadyForReview?.pullRequest?.isDraft
-        )
+        currentDraft = await markPullRequestReady(pr)
         readyPromoted = !currentDraft
       }
       console.log(
