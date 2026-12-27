@@ -195,6 +195,7 @@ const BOOLEAN_FLAGS = new Set([
   'allow-exception',
   'allow-legacy-labels',
   'allow-legacy-body',
+  'request-unchanged',
 ])
 
 function bestEffortFetchOriginMainDev() {
@@ -242,6 +243,34 @@ function readLocalWorkspace() {
     branch: (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout || '').trim(),
     porcelain: status.stdout,
   })
+}
+
+/**
+ * 人間への依頼 Issue は、題名（やることリストに出る）と本文が「今の依頼」でなければならない（L-41）。
+ * コメントだけで依頼を変えたり完了を伝えたりすると、人間は古い題名と手順のとおりに作業してしまう。
+ */
+export function validateHumanIssueComment(issue, flags = {}) {
+  const labels = (issue?.labels || []).map((l) =>
+    typeof l === 'string' ? l : l.name
+  )
+  if (issue?.state !== 'open' || !labels.includes('owner:human')) {
+    return { valid: true, update: null }
+  }
+  const title = typeof flags['new-title'] === 'string' ? flags['new-title'] : ''
+  const body = typeof flags['new-body'] === 'string' ? flags['new-body'] : ''
+  const unchanged = Boolean(flags['request-unchanged'])
+  if (unchanged && !title && !body) return { valid: true, update: null }
+  if (!unchanged && title.trim() && body.trim()) {
+    return { valid: true, update: { title, body } }
+  }
+  return {
+    valid: false,
+    update: null,
+    reason:
+      '[L-41] 人間への依頼 Issue です。済んだ作業や新しい依頼をコメントだけで伝えると、人間は古い題名と本文のとおりに作業します。' +
+      '題名と本文を今の依頼に直してください: --new-title "..." --new-body <file>。' +
+      '依頼の内容がまったく変わらない場合だけ --request-unchanged を付けてください（両方は指定できません）。',
+  }
 }
 
 export function validateIssueGovernanceLabels(
@@ -1842,6 +1871,17 @@ async function main() {
         )
       }
       const body = readContentOrText(bodyArg || flags.body)
+      const target = await githubRequest(`/issues/${num}`)
+      const humanCheck = validateHumanIssueComment(target, flags)
+      if (!humanCheck.valid) {
+        throw new Error(humanCheck.reason)
+      }
+      if (humanCheck.update) {
+        await githubRequest(`/issues/${num}`, 'PATCH', {
+          title: humanCheck.update.title,
+          body: readContentOrText(humanCheck.update.body),
+        })
+      }
       const comment = await githubRequest(`/issues/${num}/comments`, 'POST', {
         body,
       })
@@ -2104,7 +2144,7 @@ async function main() {
           '  get-issue <issue_number> [--include-external]',
           '  create-issue "<title>" "<body_file_or_text>" [--labels "a,b"] [--milestone <number>]',
           '  update-issue <issue_number> [--title "..."] [--body <file_or_text>] [--state open|closed] [--labels "a,b"] [--add-labels "c"] [--remove-labels "d"] [--milestone <number|null>]',
-          '  comment-issue <issue_number> <body_file_or_text>',
+          '  comment-issue <issue_number> <body_file_or_text> [--new-title "..." --new-body <file_or_text> | --request-unchanged]  (owner:human Issue は必須・L-41)',
           '  list-prs [open|closed|all] [--include-external]',
           '  create-pr <head_branch> "<title>" <body_file_or_text> [base_branch] [--allow-exception --reason "..."]  (always Draft until ready-pr)',
           '  wait-ci <pr_number> [--timeout <seconds>]',
