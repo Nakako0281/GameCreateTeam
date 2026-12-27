@@ -102,3 +102,47 @@ export function buildCollateTrialRows(trials: CollateTrial[]): CollateTrialRow[]
     }
   })
 }
+
+export interface PhotoPdfTrial {
+  method: string
+  remains: boolean
+  note: string
+}
+
+/**
+ * 位置情報つきの写真をPDFにし、中の写真から撮影情報を読んだ結果（2026-12-25 に測定）。
+ * 記録と限界: docs/experiments/photo-to-pdf/README.md
+ * pdf-lib とこのツールの行は pdf-image-metadata.test.ts でも毎回確かめる。
+ */
+export const PHOTO_PDF_TRIALS: PhotoPdfTrial[] = [
+  {
+    method: 'Chrome系ブラウザで写真を開き、PDFに保存',
+    remains: true,
+    note: '写真のファイルがそのまま入る',
+  },
+  {
+    method: 'Chrome系ブラウザで写真入りのページをPDFに保存',
+    remains: true,
+    note: '同上',
+  },
+  {
+    method: 'Windowsの「Microsoft Print to PDF」',
+    remains: true,
+    note: '同上',
+  },
+  {
+    method: 'PDF作成ライブラリ pdf-lib',
+    remains: true,
+    note: '同上',
+  },
+  {
+    method: '画像ライブラリ Pillow のPDF保存',
+    remains: false,
+    note: '写真を圧縮し直すため',
+  },
+  {
+    method: '残っていたPDFを、このツールの初期設定で書き出し',
+    remains: false,
+    note: '撮影情報だけを外し、画質は変えない',
+  },
+]

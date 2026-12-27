@@ -7,6 +7,8 @@ export const SITE_CONFIG = {
   // 運営者の表示名と連絡先（2026-12-18 人間決定・ADR-007 §3-1。個人用とは分けた運営専用アドレス）
   operatorName: 'nakako',
   contactEmail: 'nakako.temotobox@gmail.com',
+  // 運営者のホームページ（2026-12-27 人間決定・#166）
+  operatorUrl: 'https://nakako.dev/',
   repoIssuesUrl: 'https://github.com/Nakako0281/GameCreateTeam/issues',
   feedbackIssueUrl:
     'https://github.com/Nakako0281/GameCreateTeam/issues/new?template=user_feedback.md',

@@ -1,5 +1,7 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, PDFName, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { detectPiiCandidatesFromTextItems, type PdfTextItemBox } from '../pdf-redactor'
 import {
   CANDIDATE_TRIALS,
@@ -68,6 +70,29 @@ describe('PDF墨消し: ページに載せた「実際に試した結果」', ()
   ])('%s では元の文字がそのまま取り出せる', async (id, draw) => {
     const trial = REDACTION_METHOD_TRIALS.find((t) => t.id === id)
     expect(await extractText(draw)).toBe(trial?.extracted)
+  })
+
+  it('画像だけのPDFに黒い四角を重ねると、文字は0文字でも元の画像がそのまま取り出せる', async () => {
+    const photo = fs.readFileSync(path.resolve('docs/experiments/photo-location/test-photo.jpg'))
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([600, 450])
+    page.drawImage(await doc.embedJpg(photo), { x: 0, y: 0, width: 600, height: 450 })
+    page.drawRectangle({ x: 100, y: 100, width: 400, height: 250, color: rgb(0, 0, 0) })
+    const bytes = await doc.save()
+
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    const task = pdfjs.getDocument({ data: bytes.slice(), useWasm: false })
+    const content = await (await (await task.promise).getPage(1)).getTextContent()
+    await task.destroy()
+    expect(content.items).toEqual([])
+
+    const images = (await PDFDocument.load(bytes)).context
+      .enumerateIndirectObjects()
+      .map(([, obj]) => obj)
+      .filter((obj) => obj instanceof PDFRawStream)
+      .filter((s) => s.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'))
+    expect(images).toHaveLength(1)
+    expect(Buffer.from(images[0].contents).equals(photo)).toBe(true)
   })
 
   it('候補の自動検出の結果が、ページの説明どおりになる', () => {

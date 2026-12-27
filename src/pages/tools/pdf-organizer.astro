@@ -2,7 +2,7 @@
 import ToolLayout, { type FaqItem } from '../../layouts/ToolLayout.astro'
 import PdfOrganizer from '../../components/tools/PdfOrganizer'
 import { getToolBySlug } from '../../data/tools'
-import { COLLATE_TRIALS, buildCollateTrialRows } from '../../lib/tools/pdf-organizer-trials'
+import { COLLATE_TRIALS, PHOTO_PDF_TRIALS, buildCollateTrialRows } from '../../lib/tools/pdf-organizer-trials'
 
 const tool = getToolBySlug('pdf-organizer')
 // 「丁合を実際に試した結果」（ツール本体と同じ関数で作る・ADR-007 §3-2）
@@ -113,6 +113,41 @@ const faqs: FaqItem[] = [
           ))
         }
       </ul>
+    </section>
+
+    <section aria-labelledby="photo-pdf-trials">
+      <h2 id="photo-pdf-trials" class="text-lg font-bold text-slate-900">
+        実際に試した結果：写真をPDFにすると、位置情報は残るか
+      </h2>
+      <p class="mt-2.5">
+        東京駅の位置情報・機種名・撮影日時を入れた実験用の写真（JPEG・情報は架空）をPDFにし、中の写真を取り出して調べました。3つの情報は、どの方法でもまとめて残るか、まとめて消えるかのどちらかでした（2026年12月25日に測定）。
+      </p>
+      <table class="mt-2 w-full border-collapse rounded-xl border border-slate-200 bg-white text-left text-xs sm:text-sm">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th scope="col" class="border-b border-slate-200 px-3 py-2 font-semibold">PDFの作り方</th>
+            <th scope="col" class="border-b border-slate-200 px-3 py-2 font-semibold">位置情報など</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            PHOTO_PDF_TRIALS.map((row) => (
+              <tr class="border-b border-slate-100 align-top last:border-0">
+                <th scope="row" class="px-3 py-2 font-normal text-slate-800">{row.method}</th>
+                <td class="px-3 py-2">
+                  <span class={`font-semibold ${row.remains ? 'text-amber-800' : 'text-slate-900'}`}>
+                    {row.remains ? '残る' : '消える'}
+                  </span>
+                  <span class="block text-xs text-slate-600">{row.note}</span>
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+      <p class="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+        Chrome系は画面を出さない自動操作、「Microsoft Print to PDF」はプログラムからの印刷で測りました。「フォト」などのアプリから印刷した場合や、Mac・スマートフォン・Wordで作った場合は測っていないため、結果が変わることがあります。
+      </p>
     </section>
 
     <details class="group rounded-xl border border-slate-200 bg-slate-50/50">

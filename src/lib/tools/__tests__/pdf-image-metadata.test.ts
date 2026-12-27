@@ -101,6 +101,7 @@ describe('PDF内の写真の撮影情報 (L-39)', () => {
     expect(cleaned.verification.totalRiskItems).toBe(0)
 
     const [kept] = (await build(false)).artifacts
+    expect(has(kept.bytes, 'TEST-CAMERA-01')).toBe(true)
     expect(kept.verification.imageMetadataCount).toBe(1)
   })
 })

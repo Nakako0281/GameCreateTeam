@@ -6,6 +6,7 @@ import {
   CANDIDATE_TRIALS,
   REDACTION_METHOD_TRIALS,
   REDACTION_TRIAL_TEXT,
+  SCAN_TRIALS,
   buildCandidateTrialRows,
 } from '../../lib/tools/pdf-redactor-trials'
 
@@ -92,6 +93,29 @@ const faqs: FaqItem[] = [
                 <dd class={`break-all font-semibold ${row.isCaution ? 'font-mono text-amber-800' : 'text-slate-900'}`}>
                   {row.extracted || 'なし（0文字）'}
                 </dd>
+              </dl>
+              <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
+            </li>
+          ))
+        }
+      </ul>
+
+      <h3 id="scan-trials" class="mt-4 text-base font-bold text-slate-900">
+        スキャンしたPDFの場合：文字が0でも、画像が残る
+      </h3>
+      <p class="mt-2">
+        紙をスキャンしたPDFは、ページ全体が1枚の画像になっていて、もともと文字のデータがありません。同じ作りのPDFを用意し、隠した後に文字と画像の両方を取り出しました（2026年12月27日に掲載）。
+      </p>
+      <ul class="mt-2 grid gap-2.5 sm:grid-cols-2" aria-labelledby="scan-trials">
+        {
+          SCAN_TRIALS.map((row) => (
+            <li class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
+              <p class="font-semibold text-slate-900">{row.scene}</p>
+              <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs sm:text-sm">
+                <dt class="text-slate-500">取り出せた文字</dt>
+                <dd class="text-slate-700">{row.text}</dd>
+                <dt class="text-slate-500">取り出せた画像</dt>
+                <dd class={`font-semibold ${row.isCaution ? 'text-amber-800' : 'text-slate-900'}`}>{row.image}</dd>
               </dl>
               <p class="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">{row.note}</p>
             </li>
