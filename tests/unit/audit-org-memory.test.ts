@@ -4,12 +4,14 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   RULE_LINE_BUDGET,
+  STATE_MAX_BYTES,
   auditAlwaysOnRuleBudget,
   auditAutoIssueWorkflows,
   auditBrandAndRoleTerminology,
   auditPiiHoldoutAndPublicClaims,
   auditPostmortemClassification,
   auditPublishedToolSync,
+  auditStateSize,
   runOrgMemoryAudit,
 } from '../../scripts/audit-org-memory.mjs'
 
@@ -237,6 +239,26 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
           e.includes('cites internal PII benchmark score as a public quality claim')
         )
       ).toBe(true)
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('STATE.md size limit (L-42)', () => {
+  it('keeps the real STATE.md under the limit', () => {
+    expect(auditStateSize(REPO_ROOT)).toEqual([])
+  })
+
+  it('fails when daily logs pile up again', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'state-size-'))
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'docs'))
+      const file = path.join(tmpRoot, 'docs/STATE.md')
+      fs.writeFileSync(file, 'a'.repeat(STATE_MAX_BYTES))
+      expect(auditStateSize(tmpRoot)).toEqual([])
+      fs.writeFileSync(file, 'a'.repeat(STATE_MAX_BYTES + 1))
+      expect(auditStateSize(tmpRoot)[0]).toContain('[StateSize]')
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true })
     }

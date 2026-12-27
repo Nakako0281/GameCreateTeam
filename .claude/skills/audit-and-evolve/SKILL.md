@@ -12,15 +12,15 @@ description: 週次振り返りと自己進化スキル。直近1週間のPR・I
 
 1. **過去1週間の事実収集**:
    - `git log --since="7 days ago" --oneline` で変更履歴を確認。
-   - `npm run ops:status`、`npm run ops:autonomy`（`autonomy-report --days 7`）、および `node scripts/ops_github.mjs list-issues --state all` / `list-prs --state all` で完了・滞留・自律度KPI（`found-by:ai-judgment` / `found-by:ai-automation` / `found-by:human` / `found-by:external` の判断ベース・自動化込み自己発見率・人間待ち日数・手戻り率）を把握。
+   - `npm run ops:status` および `node scripts/ops_github.mjs list-issues --state all` / `list-prs --state all` で、完了・滞留・人間待ち日数を把握。クラウドの定期タスクの実行結果（RemoteTrigger の `list_runs`）と、アプリの定期タスクの履歴（`list_task_runs`）も見る。
    - `ops:status` の `local_workspace`（別セッション作業中なら `git worktree add` で隔離・L-31）と `production_health`（本番の公開状態・L-30）を確認する。
    - `docs/STATE.md`、`docs/METRICS_LOG.md`、`docs/POSTMORTEM_AND_LESSONS.md` を読む。
    - もし `npm audit --audit-level=high` やリンク/料金鮮度（`llm-pricing.ts` の `PRICING_LAST_VERIFIED` 14日以内上限・`priceEffectiveUntil` 7日以内改定予定・退役モデル非混入）で警告があれば即座に課題化する。
 
 2. **KPI・自律度・収益・AdSense進捗の分析**:
    - **`docs/METRICS_LOG.md` の「賭けの記録」を最初に見る**（`ADR-008`）: 判定日が来たものを判定し、続ける・やめるを決める。似た条件のサイトの続報や反例が出ていないかも1回は外を調べる。
-   - 目標（2027-02-20までに AdSense 月100円以上）および実験目標（自律度KPI改善）に対する現在地を評価する。
-   - 週内に発生した不具合・改善Issueに `found-by:ai-judgment` / `found-by:ai-automation` / `found-by:human` / `found-by:external`（計画案件は `origin:planned`）が付与されているか確認し、`autonomy-report` の実測値を `docs/METRICS_LOG.md` の自律度KPIログへ記録する。
+   - 目標（2027-02-20までに AdSense 月100円以上）に対する現在地を評価する。
+   - **自律度は2つだけ記録する（`ADR-008` §5）**: `docs/METRICS_LOG.md` の「自律度の指標」に、①人が押さずに始まり、最後まで終えた回数 ②方向の誤り（何を作るか・何を信じるか・いつ出すかの誤り）と、それを先に見つけたのが AI か人間か。0件なら0件と書く。
    - **Search Console の数字は AI が読み取る（2026-12-12 人間決定・人間に貼り付けを頼まない）**: Claude アプリ内ブラウザで次を開き、`get_page_text` で読む。閲覧だけとし、設定変更・検証の開始・URL の送信はしない。
      - 検索パフォーマンス（過去28日間。`breakdown=page` に変えるとページ別）: `https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Atemotobox.com&metrics=CLICKS%2CIMPRESSIONS%2CCTR%2CPOSITION&breakdown=query&num_of_days=28`
      - インデックス登録: `https://search.google.com/search-console/index?resource_id=sc-domain%3Atemotobox.com`

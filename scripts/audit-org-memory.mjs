@@ -268,6 +268,22 @@ export function auditBrandAndRoleTerminology(root = process.cwd()) {
   return errors
 }
 
+/**
+ * STATE.md は「今も有効なこと」だけを書く場所。日ごとの記録が積もると、道具の出力上限で途中までしか読めず、
+ * 古い決定と新しい決定が並んで残る（2026-12-28 に 48KB・L-42）。
+ */
+export const STATE_MAX_BYTES = 16 * 1024
+
+export function auditStateSize(root = process.cwd()) {
+  const full = path.join(root, 'docs/STATE.md')
+  if (!fs.existsSync(full)) return []
+  const bytes = Buffer.byteLength(fs.readFileSync(full, 'utf-8').replace(/\r\n/g, '\n'))
+  if (bytes <= STATE_MAX_BYTES) return []
+  return [
+    `[StateSize] docs/STATE.md is ${bytes} bytes (max ${STATE_MAX_BYTES}). 今も有効なことだけを残し、日ごとの記録は PR と Git の履歴に任せてください（L-42）`,
+  ]
+}
+
 export function auditAutoIssueWorkflows(root = process.cwd()) {
   const errors = []
   const wfDir = path.join(root, '.github', 'workflows')
@@ -791,6 +807,7 @@ export function runOrgMemoryAudit({
   }
 
   // 公開ツール5ファイル横断同期・旧ブランド/廃止呼称ドリフト・POSTMORTEM分類・PIIホールドアウト監査（L-17, L-18, L-22, Issue #56, #95）
+  errors.push(...auditStateSize(root))
   errors.push(...auditPublishedToolSync(root))
   errors.push(...auditBrandAndRoleTerminology(root))
   errors.push(...auditPiiHoldoutAndPublicClaims(root))
