@@ -1,11 +1,13 @@
 ---
 name: daily-ops
-description: 毎日定例で実行する自律運用スキル。GitHub上の人間完了Issue・オープンPR・AIタスク・ブランチ同期状態を確認し、Tier 1〜3判定のうえ、人間か外部の返事待ちになるまで作業してPR作成までを実行する。
+description: 火・金にクラウドで定例実行する自律運用スキル（人間がチャットで起動してもよい）。GitHub上の人間完了Issue・オープンPR・AIタスク・ブランチ同期状態を確認し、Tier 1〜3判定のうえ、人間か外部の返事待ちになるまで作業してPR作成までを実行する。
 ---
 
 # Daily AutoGrowth Studio Ops スキル
 
-## 実行手順（日次定例）
+## 実行手順（定例）
+
+**クラウドの無人実行のとき**（`ADR-008` §5）: 人間は見ていないので、確認が要る操作（`main` 宛ての PR など）に当たったら待たずに飛ばし、報告に書く。作業ブランチは `claude/` で始める。Search Console は読めないので触れない。`production_health` の `unreachable` は通信制限のことがあるので、本番障害とは決めつけず「未確認」と書く。`audit:ci-parity`（Node の版）と E2E（ブラウザの版）は環境が原因で動かないので、通ったことにせず「クラウドでは未実行」と PR に書き、リモートCI の結果で確かめる。リモートCI が通るまで Ready にしない。
 
 1. **現状把握（Boot）**:
    - `SessionStart` フックのアラートがあれば最優先で精査する。
@@ -33,5 +35,5 @@ description: 毎日定例で実行する自律運用スキル。GitHub上の人�
 
 4. **記録とPR提出（PR本文ゲート ＆ リモートCIリリースゲート）**:
    - **進捗表の更新（毎回）**: `docs/progress.json` の実数・待っているもの・直近でしたことを更新し、`npm run ops:progress` でやることリスト（#109）の先頭へ載せる。数えられる実数だけを書き、見込みで割合を上げない。報告の最後に「何を待っているので止めたか」を書く。
-   - `docs/STATE.md` を更新し、コミット＆Pushして `.github/pull_request_template.md` 準拠の本文（`## 概要`・`## 変更と検証証跡`・`## サブエージェント監査と自己受け入れ確認`）で `dev` 宛て Draft PR を作成する。
+   - `docs/STATE.md` の該当する行を**書き換え**（日ごとの記録は足さない・上限 16KB。その日にしたことは PR の本文に書く）、コミット＆Pushして `.github/pull_request_template.md` 準拠の本文（`## 概要`・`## 変更と検証証跡`・`## サブエージェント監査と自己受け入れ確認`）で `dev` 宛て Draft PR を作成する。
    - `node scripts/ops_github.mjs ready-pr <pr_number>` でPR本文の必須証跡検証・リモートCI全通過・Ready昇格を確認した後にのみ、関連Issueと人間へ報告する。
