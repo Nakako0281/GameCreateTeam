@@ -76,6 +76,10 @@ const description =
           <dl class="mt-2 grid grid-cols-1 gap-y-1 rounded-xl sm:grid-cols-[auto_1fr] sm:gap-x-4 sm:gap-y-2 border border-slate-200 bg-slate-50 p-4">
             <dt class="font-semibold text-slate-900">運営者</dt>
             <dd>{SITE_CONFIG.operatorName}（個人で運営しています）</dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">ホームページ</dt>
+            <dd class="break-all">
+              <a href={SITE_CONFIG.operatorUrl} target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-700 underline">nakako.dev</a>（経歴とこれまでの制作物）
+            </dd>
             <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">連絡先</dt>
             <dd class="break-all">
               <a href={`mailto:${SITE_CONFIG.contactEmail}`} class="font-semibold text-sky-700 underline">{SITE_CONFIG.contactEmail}</a>

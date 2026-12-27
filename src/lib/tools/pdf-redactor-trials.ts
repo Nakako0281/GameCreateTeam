@@ -51,6 +51,38 @@ export const REDACTION_METHOD_TRIALS: RedactionMethodTrial[] = [
   },
 ]
 
+export interface ScanTrial {
+  id: 'scan-black-shape' | 'scan-burned-in'
+  scene: string
+  text: string
+  image: string
+  isCaution: boolean
+  note: string
+}
+
+/**
+ * 1ページが1枚の画像だけのPDF（スキャンした書類と同じ作り）で試した結果。
+ * 図形を重ねた方は単体テスト、このツールの出力は E2E で、画像を取り出して確かめて固定する。
+ */
+export const SCAN_TRIALS: ScanTrial[] = [
+  {
+    id: 'scan-black-shape',
+    scene: '黒い四角の図形を上に重ねた',
+    text: 'なし（0文字）',
+    image: '隠す前と1バイトも違わない画像',
+    isCaution: true,
+    note: '文字のコピーを試して何も出なくても、隠れたことにはなりません。画像ごと抜き出せば、四角の下が見えます。',
+  },
+  {
+    id: 'scan-burned-in',
+    scene: 'このツールで黒塗りして書き出した',
+    text: 'なし（0文字）',
+    image: '黒塗り済みの画像だけ',
+    isCaution: false,
+    note: '元の画像は引き継がず、黒く塗った後の画像に置き換えます。塗った範囲は、画像を抜き出しても黒のままです。',
+  },
+]
+
 export interface CandidateTrial {
   id: string
   scene: string
