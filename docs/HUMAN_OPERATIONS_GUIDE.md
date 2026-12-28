@@ -58,7 +58,7 @@ Claude の定期タスクおよび GitHub Actions により、以下のサイク
 | 自動化名 | スケジュール | 内容 |
 | :--- | :--- | :--- |
 | **AutoGrowth Studio 日次運用（クラウド）** | 火・金 9:00 (JST)・PC 不要 | Issue・PR確認 ➔ 返事待ちになるまで作業 ➔ 検証＆リモートCI全通過PR作成 |
-| **AutoGrowth Studio 週次振り返り（アプリ）** | 毎週月曜 10:00 (JST)。PC が無ければ、次にアプリを開いたとき | 週次振り返り ➔ Search Console の読み取り ➔ 失敗の整理と再発防止 |
+| **AutoGrowth Studio 週次振り返り（アプリ）** | 毎週月曜 7:00 (JST)。PC が無ければ、次にアプリを開いたとき | 週次振り返り ➔ Search Console の読み取り ➔ 失敗の整理と再発防止 |
 | **GitHub Actions Weekly Audit** | 毎週月曜 9:00 (JST) | GitHub サーバー側で `npm audit`・ビルド・各種監査を自動実行し、異常時にAI Issueを自動起票 |
 
 > **確認・停止のしかた**: 日次は https://claude.ai/code/routines 、週次は Claude アプリのサイドバーの「Scheduled」。クラウドの実行は Claude の使用枠を使う。逃した週次は、7日以内なら次にアプリを開いたときに最新の1回だけ動く（2026-12-28 公式資料で確認）。
