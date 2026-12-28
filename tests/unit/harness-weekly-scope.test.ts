@@ -30,13 +30,19 @@ describe('weekly retro scope guard (L-43)', () => {
     expect(isWeeklyRetroTranscript('')).toBe(false)
   })
 
-  it('asks before site changes are edited, committed, pushed or proposed in a weekly session', () => {
+  it('makes site changes impossible to edit, commit, push or propose in a weekly session', () => {
     // 2026-12-28 の実例: 週次のセッションで写真の測定とサイトの表の変更まで進めた
     const site = ['src/pages/tools/pdf-organizer.astro']
-    expect(guard(edit('/repo/src/pages/new.astro'), true)).toBe('ask')
-    expect(guard(bash('git add -A && git commit -m x'), true, site)).toBe('ask')
-    expect(guard(bash('git push -u origin ops/weekly'), true, site)).toBe('ask')
-    expect(guard(bash('node scripts/ops_github.mjs create-pr ops/weekly "t" b.md dev'), true, site)).toBe('ask')
+    expect(guard(edit('/repo/src/pages/new.astro'), true)).toBe('deny')
+    expect(guard(bash('git add -A && git commit -m x'), true, site)).toBe('deny')
+    expect(guard(bash('git push -u origin ops/weekly'), true, site)).toBe('deny')
+    expect(guard(bash('node scripts/ops_github.mjs create-pr ops/weekly "t" b.md dev'), true, site)).toBe('deny')
+  })
+
+  it('makes desktop control unavailable in a weekly session only', () => {
+    const access = { tool_name: 'mcp__computer-use__request_access', tool_input: { apps: ['ペイント'] } }
+    expect(guard(access, true)).toBe('deny')
+    expect(guard(access, false)).toBe('allow')
   })
 
   it('lets the weekly session record results and improve how the work is done', () => {

@@ -514,6 +514,14 @@ function evaluateShellCommand(cmd, { powershell, startDir, resolveBranch }) {
       }
     }
 
+    // 検査つきの専用コマンド（ops_github.mjs）を通らない抜け道をふさぐ
+    if (command[0] === 'gh' && UNCHECKED_GH_COMMANDS.has(`${command[1]} ${command[2]}`)) {
+      return { decision: 'deny', reason: USE_OPS_CLI_REASON }
+    }
+    if (command[0] === 'gh' && command[1] === 'api' && /\/ccr\/(?:ready_for_review|auto_merge)\b/.test(seg)) {
+      return { decision: 'deny', reason: USE_OPS_CLI_REASON }
+    }
+
     if (git) {
       const pushKind = git.subcommand === 'push' ? classifyGitPush(git.args) : null
       if (pushKind === 'protected') {
@@ -578,8 +586,42 @@ function evaluateShellCommand(cmd, { powershell, startDir, resolveBranch }) {
   return { decision: 'allow' }
 }
 
+const UNCHECKED_GH_COMMANDS = new Set([
+  'pr create',
+  'pr ready',
+  'issue create',
+  'issue comment',
+  'issue edit',
+])
+const USE_OPS_CLI_REASON =
+  'この操作は、CI・PR本文・ラベル・依頼の題名の検査を通りません。node scripts/ops_github.mjs（create-pr / ready-pr / create-issue / comment-issue / update-issue）を使ってください。'
+const THIS_REPO = 'gamecreateteam'
+
+/** GitHub の外部連携ツール（MCP）からの、マージ・直接書き込み・検査を通らない PR / Issue 操作を止める */
+function evaluateConnectorTool(toolName, input) {
+  if (!toolName.startsWith('mcp__')) return null
+  const action = toolName.split('__').pop()
+  if (action === 'merge_pull_request' || action === 'set_auto_merge') {
+    return {
+      decision: 'deny',
+      reason: 'PRのマージは人間が行います。外部連携ツールからの自己マージ・自動マージは禁止されています。',
+    }
+  }
+  if (String(input.repo || '').toLowerCase() !== THIS_REPO) return null
+  if (/^(?:push_files|create_or_update_file|delete_file)$/.test(action)) {
+    return {
+      decision: 'deny',
+      reason: 'GitHub へ直接書き込むと、ローカルの検査とブランチの保護を通りません。作業ブランチでコミットして Push してください。',
+    }
+  }
+  if (/^(?:create_pull_request|update_pull_request|add_issue_comment|update_issue_comment|issue_write)$/.test(action)) {
+    return { decision: 'deny', reason: USE_OPS_CLI_REASON }
+  }
+  return null
+}
+
 const WEEKLY_SCOPE_REASON =
-  '週次の振り返りは「数字を見て判定し、次にすることを決め、仕事の進め方を直す」までです（L-43）。サイト本体（src/・public/）の変更、測定の記録（docs/experiments/）、記事の執筆（docs/promotions/ の番号つきファイル）は日次の仕事なので、Issue にして引き継いでください。人間がこの場で作ると決めた場合だけ、承認して進めます。'
+  '週次の振り返りでは実行できません（L-43）。サイト本体（src/・public/）、測定（docs/experiments/・PC の画面操作）、記事の執筆（docs/promotions/ の番号つきファイル）は日次の仕事です。Issue にして引き継ぐか、週次とは別のセッションで行ってください。'
 
 export function isDailyWorkFile(file) {
   return /^(?:(?:src|public|docs\/experiments)\/|docs\/promotions\/\d)/.test(
@@ -609,19 +651,21 @@ export function isWeeklyRetroTranscript(text = '') {
   return false
 }
 
-/** 週次のセッションで、サイト本体を変える編集・コミット・Push・PR 作成を人間の確認にする（L-43） */
+/** 週次のセッションでは、日次の仕事（サイト・測定・記事）を実行できないようにする（L-43） */
 function evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFiles }) {
   const toolName = String(payload?.tool_name || '')
   const input = payload?.tool_input || {}
+  const denied = { decision: 'deny', reason: WEEKLY_SCOPE_REASON }
+  if (toolName === 'mcp__computer-use__request_access') return isWeeklySession() ? denied : null
   if (FILE_WRITE_TOOLS.has(toolName)) {
     const target = input.file_path || input.notebook_path || ''
     const rel = path.relative(repoRoot || payload?.cwd || '', target)
-    return isDailyWorkFile(rel) && isWeeklySession() ? { decision: 'ask', reason: WEEKLY_SCOPE_REASON } : null
+    return isDailyWorkFile(rel) && isWeeklySession() ? denied : null
   }
   if (!SHELL_TOOLS.has(toolName)) return null
   const publishes = /\bgit\b[^\n;&|]*\s(?:commit|push)\b|\bcreate-pr\b/.test(String(input.command || ''))
   return publishes && isWeeklySession() && listChangedFiles(payload?.cwd || repoRoot).some(isDailyWorkFile)
-    ? { decision: 'ask', reason: WEEKLY_SCOPE_REASON }
+    ? denied
     : null
 }
 
@@ -629,8 +673,10 @@ function evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFi
  * @param resolveBranch フォルダを受け取り、そこで現在チェックアウトされているブランチ名を返す（不明なら空文字）
  */
 export function evaluatePreToolGuard(payload, options = {}) {
+  const connector = evaluateConnectorTool(String(payload?.tool_name || ''), payload?.tool_input || {})
+  if (connector) return connector
   const base = evaluateBaseGuard(payload, options)
-  if (base.decision !== 'allow') return base
+  if (base.decision === 'deny') return base
   const { repoRoot = '', isWeeklySession = () => false, listChangedFiles = () => [] } = options
   return evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFiles }) || base
 }

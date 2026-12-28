@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { INSTRUCTION_MAX_BYTES, PRE_APPROVAL_SCOPE } from './hooks/limits.mjs'
 import {
   OWNER,
   REPO,
@@ -62,6 +63,18 @@ export const REQUIRED_HOOK_SCRIPTS = {
   PreToolUse: 'scripts/hooks/pre-tool-guard.mjs',
 }
 export const REQUIRED_GUARDED_TOOLS = ['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']
+/** 外部連携ツールからのマージ・直接書き込みと、週次での PC 操作（L-44） */
+export const REQUIRED_GUARDED_CONNECTOR_TOOLS = [
+  'mcp__github__merge_pull_request',
+  'mcp__ccd_pr__set_auto_merge',
+  'mcp__github__push_files',
+  'mcp__github__create_or_update_file',
+  'mcp__github__create_pull_request',
+  'mcp__github__update_pull_request',
+  'mcp__github__issue_write',
+  'mcp__github__add_issue_comment',
+  'mcp__computer-use__request_access',
+]
 
 /**
  * Claude Code ハーネス設定（.claude/settings.json）の検査。
@@ -94,6 +107,10 @@ export function auditClaudeHarnessSettings(root = process.cwd()) {
       const covered = new Set(groups.flatMap((g) => String(g.matcher || '').split('|')))
       for (const tool of REQUIRED_GUARDED_TOOLS) {
         if (!covered.has(tool)) errors.push(`[Harness] ${rel} PreToolUse matcher must include ${tool}`)
+      }
+      for (const tool of REQUIRED_GUARDED_CONNECTOR_TOOLS) {
+        if (!groups.some((g) => new RegExp(`^(?:${g.matcher || ''})$`).test(tool)))
+          errors.push(`[Harness] ${rel} PreToolUse matcher must cover ${tool}`)
       }
     }
   }
@@ -284,6 +301,39 @@ export function auditStateSize(root = process.cwd()) {
   ]
 }
 
+/** 指示の文章は増えるほど一つひとつが薄まるので、合計に上限を置く。増やすには、どこかを削る必要がある（L-44） */
+export function auditInstructionSize(root = process.cwd(), maxBytes = INSTRUCTION_MAX_BYTES) {
+  const files = ['CLAUDE.md', 'AGENTS.md']
+    .map((rel) => path.join(root, rel))
+    .filter((full) => fs.existsSync(full))
+    .concat(['rules', 'skills', 'agents'].flatMap((dir) => walkTextFiles(path.join(root, '.claude', dir), /\.md$/i)))
+  const total = files.reduce(
+    (sum, full) => sum + Buffer.byteLength(fs.readFileSync(full, 'utf-8').replace(/\r\n/g, '\n')),
+    0
+  )
+  if (total <= maxBytes) return []
+  return [
+    `[InstructionSize] AI への指示が合計 ${total} bytes（上限 ${maxBytes}）。守らせたいことは文章ではなく hooks / CLI / CI / テストで止め、代わりに不要になった文を削ってください（L-44）`,
+  ]
+}
+
+/** 合格前に増やさないと決めたツール・ページ・英語版を、決まりの文ではなくファイルの数で止める（L-44） */
+export function auditPreApprovalScope(root = process.cwd(), scope = PRE_APPROVAL_SCOPE) {
+  const pagesDir = path.join(root, 'src/pages')
+  const pages = walkTextFiles(pagesDir, /\.(?:astro|md|mdx|html)$/i)
+    .map((full) => path.relative(pagesDir, full).replace(/\\/g, '/'))
+    .filter((rel) => !rel.split('/').some((part) => part.startsWith('_')))
+  const tools = pages.filter((rel) => rel.startsWith('tools/'))
+  const errors = []
+  if (tools.length > scope.tools)
+    errors.push(`[Scope] 公開ツールが ${tools.length} 本（合格前の上限 ${scope.tools}）。新しいツールは再申請のあとで判断します`)
+  if (pages.length > scope.pages)
+    errors.push(`[Scope] 公開ページが ${pages.length} 枚（合格前の上限 ${scope.pages}）。ページの量産はしない決まりです`)
+  for (const dir of scope.forbiddenPageDirs)
+    if (pages.some((rel) => rel.startsWith(`${dir}/`))) errors.push(`[Scope] src/pages/${dir}/ は合格のあとで作ります`)
+  return errors
+}
+
 export function auditAutoIssueWorkflows(root = process.cwd()) {
   const errors = []
   const wfDir = path.join(root, '.github', 'workflows')
@@ -372,6 +422,17 @@ export function auditPostmortemClassification(
       errors.push(
         `[Postmortem] ${sourceLabel} (${id}) missing Resolution Tier tag ([Tier A: Code/Test] | [Tier B: Harness/CLI] | [Tier C: Principle])`
       )
+    }
+    // L-41 以降は、言葉だけの対策で終わらせない（L-44）
+    if (Number(id.replace(/\D/g, '')) >= 41) {
+      if (/\[Tier C/.test(line) && !/システムで止められない理由[:：]\s*\S/.test(line)) {
+        errors.push(
+          `[Postmortem] ${sourceLabel} (${id}) は文章だけの対策です。hooks / CLI / CI で止められないかを先に検討し、できない場合だけ「システムで止められない理由: …」を書いてください`
+        )
+      }
+      if (/\[Tier [AB]/.test(line) && !/tests\/|__tests__\//.test(line)) {
+        errors.push(`[Postmortem] ${sourceLabel} (${id}) の仕組みに、動くことを確かめるテストのパスがありません`)
+      }
     }
     if (!POSTMORTEM_EVIDENCE_PATH_RE.test(line)) {
       errors.push(
@@ -808,6 +869,8 @@ export function runOrgMemoryAudit({
 
   // 公開ツール5ファイル横断同期・旧ブランド/廃止呼称ドリフト・POSTMORTEM分類・PIIホールドアウト監査（L-17, L-18, L-22, Issue #56, #95）
   errors.push(...auditStateSize(root))
+  errors.push(...auditInstructionSize(root))
+  errors.push(...auditPreApprovalScope(root))
   errors.push(...auditPublishedToolSync(root))
   errors.push(...auditBrandAndRoleTerminology(root))
   errors.push(...auditPiiHoldoutAndPublicClaims(root))
