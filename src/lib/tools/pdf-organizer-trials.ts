@@ -110,7 +110,7 @@ export interface PhotoPdfTrial {
 }
 
 /**
- * 位置情報つきの写真をPDFにし、中の写真から撮影情報を読んだ結果（2026-12-25・ペイントからの印刷は 12-28 に測定）。
+ * 位置情報つきの写真をPDFにし、中の写真から撮影情報を読んだ結果（2026-12-25・ペイントとフォトからの印刷は 12-28 に測定）。
  * 記録と限界: docs/experiments/photo-to-pdf/README.md・docs/experiments/photo-editing/README.md
  * pdf-lib とこのツールの行は pdf-image-metadata.test.ts でも毎回確かめる。
  */
@@ -131,7 +131,7 @@ export const PHOTO_PDF_TRIALS: PhotoPdfTrial[] = [
     note: '同上',
   },
   {
-    method: '「Microsoft Print to PDF」（ペイントから印刷）',
+    method: '「Microsoft Print to PDF」（ペイント・フォトから印刷）',
     remains: false,
     note: '同じ印刷先でも、印刷するアプリで結果が変わる',
   },

@@ -22,7 +22,7 @@
 ## 限界
 
 - Chrome は Chromium 159 の画面なしモードで測った。ふだんの画面から「PDF に保存」を押した結果は確かめていない。
-- 「Microsoft Print to PDF」はプログラムから印刷した。**2026-12-28 追記: ペイントから印刷すると、位置情報は消えた**（[`../photo-editing/`](../photo-editing/README.md)）。同じ PDF の作り方でも、印刷するアプリで変わる。「フォト」は測っていない。
+- 「Microsoft Print to PDF」はプログラムから印刷した。**2026-12-28 追記: ペイントから印刷すると、位置情報は消えた**（[`../photo-editing/`](../photo-editing/README.md)）。同じ PDF の作り方でも、印刷するアプリで変わる。「フォト」から印刷しても消えた。
 - Mac・iPhone・Android・Word・Excel は測っていない。
 
 ## 使い道
