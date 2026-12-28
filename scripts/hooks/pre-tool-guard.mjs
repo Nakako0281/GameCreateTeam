@@ -578,10 +578,64 @@ function evaluateShellCommand(cmd, { powershell, startDir, resolveBranch }) {
   return { decision: 'allow' }
 }
 
+const WEEKLY_SCOPE_REASON =
+  '週次の振り返りは「数字を見て判定し、次にすることを決め、仕事の進め方を直す」までです（L-43）。サイト本体（src/・public/）の変更、測定の記録（docs/experiments/）、記事の執筆（docs/promotions/ の番号つきファイル）は日次の仕事なので、Issue にして引き継いでください。人間がこの場で作ると決めた場合だけ、承認して進めます。'
+
+export function isDailyWorkFile(file) {
+  return /^(?:(?:src|public|docs\/experiments)\/|docs\/promotions\/\d)/.test(
+    String(file).replace(/\\/g, '/')
+  )
+}
+
+/**
+ * セッションの最初の依頼が週次の振り返りか。会話の途中に週次の話が出ただけのセッションは含めない。
+ */
+export function isWeeklyRetroTranscript(text = '') {
+  for (const line of String(text).split('\n')) {
+    let entry
+    try {
+      entry = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (entry?.type !== 'user' || entry.isSidechain) continue
+    const content = entry.message?.content
+    const first = Array.isArray(content)
+      ? content.map((part) => part?.text || '').join('\n')
+      : String(content || '')
+    if (!first.trim()) continue
+    return /<scheduled-task name="autogrowth-weekly-retro"|<command-name>\/?audit-and-evolve\b/.test(first)
+  }
+  return false
+}
+
+/** 週次のセッションで、サイト本体を変える編集・コミット・Push・PR 作成を人間の確認にする（L-43） */
+function evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFiles }) {
+  const toolName = String(payload?.tool_name || '')
+  const input = payload?.tool_input || {}
+  if (FILE_WRITE_TOOLS.has(toolName)) {
+    const target = input.file_path || input.notebook_path || ''
+    const rel = path.relative(repoRoot || payload?.cwd || '', target)
+    return isDailyWorkFile(rel) && isWeeklySession() ? { decision: 'ask', reason: WEEKLY_SCOPE_REASON } : null
+  }
+  if (!SHELL_TOOLS.has(toolName)) return null
+  const publishes = /\bgit\b[^\n;&|]*\s(?:commit|push)\b|\bcreate-pr\b/.test(String(input.command || ''))
+  return publishes && isWeeklySession() && listChangedFiles(payload?.cwd || repoRoot).some(isDailyWorkFile)
+    ? { decision: 'ask', reason: WEEKLY_SCOPE_REASON }
+    : null
+}
+
 /**
  * @param resolveBranch フォルダを受け取り、そこで現在チェックアウトされているブランチ名を返す（不明なら空文字）
  */
-export function evaluatePreToolGuard(
+export function evaluatePreToolGuard(payload, options = {}) {
+  const base = evaluateBaseGuard(payload, options)
+  if (base.decision !== 'allow') return base
+  const { repoRoot = '', isWeeklySession = () => false, listChangedFiles = () => [] } = options
+  return evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFiles }) || base
+}
+
+function evaluateBaseGuard(
   payload,
   { currentBranch = '', repoRoot = '', resolveBranch = () => currentBranch } = {}
 ) {
@@ -627,6 +681,29 @@ function readCurrentBranch(dir) {
   return res.status === 0 ? (res.stdout || '').trim() : ''
 }
 
+/** まだコミットしていない変更と、このブランチで dev に足した変更の両方 */
+function readChangedFiles(dir) {
+  const git = (...args) => {
+    const res = spawnSync('git', args, { cwd: dir, encoding: 'utf-8' })
+    return res.status === 0 ? (res.stdout || '').split('\n').filter(Boolean) : []
+  }
+  return [
+    ...git('status', '--porcelain', '-uall').map((line) => line.slice(3).replace(/^.* -> /, '')),
+    ...git('diff', '--name-only', 'origin/dev...HEAD'),
+  ]
+}
+
+function readTranscriptHead(file, maxBytes = 512 * 1024) {
+  if (!file || !fs.existsSync(file)) return ''
+  const fd = fs.openSync(file, 'r')
+  try {
+    const buffer = Buffer.alloc(maxBytes)
+    return buffer.toString('utf-8', 0, fs.readSync(fd, buffer, 0, maxBytes, 0))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 function toRealPath(p) {
   try {
     return fs.realpathSync.native(p)
@@ -655,7 +732,12 @@ if (isDirectExecution()) {
     )
     const repoRoot = process.env.CLAUDE_PROJECT_DIR || payload.cwd || defaultRoot
     const output = toClaudeHookOutput(
-      evaluatePreToolGuard(payload, { repoRoot, resolveBranch: readCurrentBranch })
+      evaluatePreToolGuard(payload, {
+        repoRoot,
+        resolveBranch: readCurrentBranch,
+        isWeeklySession: () => isWeeklyRetroTranscript(readTranscriptHead(payload.transcript_path)),
+        listChangedFiles: readChangedFiles,
+      })
     )
     if (output) console.log(JSON.stringify(output))
   } catch (err) {
