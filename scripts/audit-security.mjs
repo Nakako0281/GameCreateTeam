@@ -32,6 +32,14 @@ const sourceFiles = walkFiles(SRC_DIR).filter((filePath) => {
 
 const FORBIDDEN_PATTERNS = [
   {
+    label: 'Payment / donation service (AGENTS.md §2-1)',
+    regex: /\b(?:js\.stripe|buy\.stripe|checkout\.stripe|paypal|paypalobjects|paddle|lemonsqueezy|gumroad|ko-fi|buymeacoffee|patreon)\.com\b|\bnew\s+PaymentRequest\b/gi,
+  },
+  {
+    label: 'Hosted database / account SDK (AGENTS.md §2-2)',
+    regex: /from\s+['"](?:@supabase\/|firebase|@firebase\/|mongodb|@prisma\/|@planetscale\/|@auth0\/|@clerk\/)/g,
+  },
+  {
     label: 'Unauthorized fetch() call',
     regex: /\bfetch\s*\(/g,
   },

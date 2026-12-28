@@ -514,6 +514,14 @@ function evaluateShellCommand(cmd, { powershell, startDir, resolveBranch }) {
       }
     }
 
+    // 検査つきの専用コマンド（ops_github.mjs）を通らない抜け道をふさぐ
+    if (command[0] === 'gh' && UNCHECKED_GH_COMMANDS.has(`${command[1]} ${command[2]}`)) {
+      return { decision: 'deny', reason: USE_OPS_CLI_REASON }
+    }
+    if (command[0] === 'gh' && command[1] === 'api' && /\/ccr\/(?:ready_for_review|auto_merge)\b/.test(seg)) {
+      return { decision: 'deny', reason: USE_OPS_CLI_REASON }
+    }
+
     if (git) {
       const pushKind = git.subcommand === 'push' ? classifyGitPush(git.args) : null
       if (pushKind === 'protected') {
@@ -578,10 +586,102 @@ function evaluateShellCommand(cmd, { powershell, startDir, resolveBranch }) {
   return { decision: 'allow' }
 }
 
+const UNCHECKED_GH_COMMANDS = new Set([
+  'pr create',
+  'pr ready',
+  'issue create',
+  'issue comment',
+  'issue edit',
+])
+const USE_OPS_CLI_REASON =
+  'この操作は、CI・PR本文・ラベル・依頼の題名の検査を通りません。node scripts/ops_github.mjs（create-pr / ready-pr / create-issue / comment-issue / update-issue）を使ってください。'
+const THIS_REPO = 'gamecreateteam'
+
+/** GitHub の外部連携ツール（MCP）からの、マージ・直接書き込み・検査を通らない PR / Issue 操作を止める */
+function evaluateConnectorTool(toolName, input) {
+  if (!toolName.startsWith('mcp__')) return null
+  const action = toolName.split('__').pop()
+  if (action === 'merge_pull_request' || action === 'set_auto_merge') {
+    return {
+      decision: 'deny',
+      reason: 'PRのマージは人間が行います。外部連携ツールからの自己マージ・自動マージは禁止されています。',
+    }
+  }
+  if (String(input.repo || '').toLowerCase() !== THIS_REPO) return null
+  if (/^(?:push_files|create_or_update_file|delete_file)$/.test(action)) {
+    return {
+      decision: 'deny',
+      reason: 'GitHub へ直接書き込むと、ローカルの検査とブランチの保護を通りません。作業ブランチでコミットして Push してください。',
+    }
+  }
+  if (/^(?:create_pull_request|update_pull_request|add_issue_comment|update_issue_comment|issue_write)$/.test(action)) {
+    return { decision: 'deny', reason: USE_OPS_CLI_REASON }
+  }
+  return null
+}
+
+const WEEKLY_SCOPE_REASON =
+  '週次の振り返りでは実行できません（L-43）。サイト本体（src/・public/）、測定（docs/experiments/・PC の画面操作）、記事の執筆（docs/promotions/ の番号つきファイル）は日次の仕事です。Issue にして引き継ぐか、週次とは別のセッションで行ってください。'
+
+export function isDailyWorkFile(file) {
+  return /^(?:(?:src|public|docs\/experiments)\/|docs\/promotions\/\d)/.test(
+    String(file).replace(/\\/g, '/')
+  )
+}
+
+/**
+ * セッションの最初の依頼が週次の振り返りか。会話の途中に週次の話が出ただけのセッションは含めない。
+ */
+export function isWeeklyRetroTranscript(text = '') {
+  for (const line of String(text).split('\n')) {
+    let entry
+    try {
+      entry = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (entry?.type !== 'user' || entry.isSidechain) continue
+    const content = entry.message?.content
+    const first = Array.isArray(content)
+      ? content.map((part) => part?.text || '').join('\n')
+      : String(content || '')
+    if (!first.trim()) continue
+    return /<scheduled-task name="autogrowth-weekly-retro"|<command-name>\/?audit-and-evolve\b/.test(first)
+  }
+  return false
+}
+
+/** 週次のセッションでは、日次の仕事（サイト・測定・記事）を実行できないようにする（L-43） */
+function evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFiles }) {
+  const toolName = String(payload?.tool_name || '')
+  const input = payload?.tool_input || {}
+  const denied = { decision: 'deny', reason: WEEKLY_SCOPE_REASON }
+  if (toolName === 'mcp__computer-use__request_access') return isWeeklySession() ? denied : null
+  if (FILE_WRITE_TOOLS.has(toolName)) {
+    const target = input.file_path || input.notebook_path || ''
+    const rel = path.relative(repoRoot || payload?.cwd || '', target)
+    return isDailyWorkFile(rel) && isWeeklySession() ? denied : null
+  }
+  if (!SHELL_TOOLS.has(toolName)) return null
+  const publishes = /\bgit\b[^\n;&|]*\s(?:commit|push)\b|\bcreate-pr\b/.test(String(input.command || ''))
+  return publishes && isWeeklySession() && listChangedFiles(payload?.cwd || repoRoot).some(isDailyWorkFile)
+    ? denied
+    : null
+}
+
 /**
  * @param resolveBranch フォルダを受け取り、そこで現在チェックアウトされているブランチ名を返す（不明なら空文字）
  */
-export function evaluatePreToolGuard(
+export function evaluatePreToolGuard(payload, options = {}) {
+  const connector = evaluateConnectorTool(String(payload?.tool_name || ''), payload?.tool_input || {})
+  if (connector) return connector
+  const base = evaluateBaseGuard(payload, options)
+  if (base.decision === 'deny') return base
+  const { repoRoot = '', isWeeklySession = () => false, listChangedFiles = () => [] } = options
+  return evaluateWeeklyScope(payload, { repoRoot, isWeeklySession, listChangedFiles }) || base
+}
+
+function evaluateBaseGuard(
   payload,
   { currentBranch = '', repoRoot = '', resolveBranch = () => currentBranch } = {}
 ) {
@@ -627,6 +727,29 @@ function readCurrentBranch(dir) {
   return res.status === 0 ? (res.stdout || '').trim() : ''
 }
 
+/** まだコミットしていない変更と、このブランチで dev に足した変更の両方 */
+function readChangedFiles(dir) {
+  const git = (...args) => {
+    const res = spawnSync('git', args, { cwd: dir, encoding: 'utf-8' })
+    return res.status === 0 ? (res.stdout || '').split('\n').filter(Boolean) : []
+  }
+  return [
+    ...git('status', '--porcelain', '-uall').map((line) => line.slice(3).replace(/^.* -> /, '')),
+    ...git('diff', '--name-only', 'origin/dev...HEAD'),
+  ]
+}
+
+function readTranscriptHead(file, maxBytes = 512 * 1024) {
+  if (!file || !fs.existsSync(file)) return ''
+  const fd = fs.openSync(file, 'r')
+  try {
+    const buffer = Buffer.alloc(maxBytes)
+    return buffer.toString('utf-8', 0, fs.readSync(fd, buffer, 0, maxBytes, 0))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 function toRealPath(p) {
   try {
     return fs.realpathSync.native(p)
@@ -655,7 +778,12 @@ if (isDirectExecution()) {
     )
     const repoRoot = process.env.CLAUDE_PROJECT_DIR || payload.cwd || defaultRoot
     const output = toClaudeHookOutput(
-      evaluatePreToolGuard(payload, { repoRoot, resolveBranch: readCurrentBranch })
+      evaluatePreToolGuard(payload, {
+        repoRoot,
+        resolveBranch: readCurrentBranch,
+        isWeeklySession: () => isWeeklyRetroTranscript(readTranscriptHead(payload.transcript_path)),
+        listChangedFiles: readChangedFiles,
+      })
     )
     if (output) console.log(JSON.stringify(output))
   } catch (err) {

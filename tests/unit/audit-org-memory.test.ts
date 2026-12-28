@@ -162,7 +162,7 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
     }
 
     const goodPostmortem =
-      '| **L-99** | テスト失敗 | 原因 | `[Tier B: Harness/CLI]` `scripts/audit-org-memory.mjs` に検査追加 |'
+      '| **L-99** | テスト失敗 | 原因 | `[Tier B: Harness/CLI]` `scripts/audit-org-memory.mjs` と `tests/unit/audit-org-memory.test.ts` に検査追加 |'
     expect(auditPostmortemClassification(goodPostmortem, 'test.md')).toEqual([])
 
     // 並行ブランチの採番衝突（L-31）

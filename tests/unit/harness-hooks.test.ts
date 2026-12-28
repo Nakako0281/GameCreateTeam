@@ -104,6 +104,7 @@ describe('Claude Code harness hooks (Layer 1)', () => {
         { cmd: 'git commit -m "oops"', branch: 'main' },
         { cmd: 'git commit -m "oops"', branch: 'dev' },
         { cmd: 'gh pr merge 64 --squash', branch: 'feat/x' },
+        { cmd: 'gh pr create --base main --title "release"', branch: 'feat/x' },
         {
           cmd: 'node -e "fetch(\'https://api.github.com/repos/o/r/pulls/64/merge\')"',
           branch: 'feat/x',
@@ -129,7 +130,6 @@ describe('Claude Code harness hooks (Layer 1)', () => {
         'git rebase main',
         'node scripts/ops_github.mjs create-pr release/v1 "release" body.md main',
         'node scripts/ops_github.mjs create-pr feat/x "release" body.md --base main',
-        'gh pr create --base main --title "release"',
         'node scripts/ops_github.mjs create-pr dev "release" body.md dev --allow-exception --reason "approved"',
         'Set-Content -Path .claude/settings.json -Value "{}"',
         'echo x >> CLAUDE.md',
