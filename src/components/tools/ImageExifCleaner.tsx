@@ -55,14 +55,20 @@ function createSyntheticExifJpegBlob(): Promise<Uint8Array> {
           return
         }
         const raw = new Uint8Array(await blob.arrayBuffer())
-        // 最小のExif+GPS IFD APP1セグメントをSOI直後に挿入してリアルな診断体験を提供
+        // 最小のExif+GPS IFD（緯度つき）APP1セグメントをSOI直後に挿入してリアルな診断体験を提供
         const exifBody = new Uint8Array([
           0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // "Exif\0\0"
           0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, // TIFF II*, IFD0 offset 8
           0x02, 0x00, // 2 entries
           0x0f, 0x01, 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x54, 0x45, 0x53, 0x00, // Make tag 0x010F
-          0x25, 0x88, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // GPS IFD tag 0x8825
+          0x25, 0x88, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00, // GPS IFD tag 0x8825 -> offset 38
           0x00, 0x00, 0x00, 0x00, // next IFD
+          0x01, 0x00, // GPS IFD: 1 entry
+          0x02, 0x00, 0x05, 0x00, 0x03, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x00, // GPSLatitude -> offset 56
+          0x00, 0x00, 0x00, 0x00, // next IFD
+          0x23, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, // 35度
+          0x28, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, // 40分
+          0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, // 0秒
         ])
         const app1Len = exifBody.length + 2
         const out = new Uint8Array(2 + 4 + exifBody.length + (raw.length - 2))
@@ -403,10 +409,17 @@ export default function ImageExifCleaner() {
                       </span>
                     )}
 
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      削除後再検査: 検出 {item.afterReport.detectedTags.length} 件 (安全)
-                    </span>
+                    {item.afterReport.detectedTags.length === 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        削除後再検査: 検出 0 件
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-900 ring-1 ring-amber-200">
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        削除後も残っています: {item.afterReport.detectedTags.join(' / ')}
+                      </span>
+                    )}
                   </div>
 
                   <p className="text-xs tabular-nums text-slate-600">

@@ -547,7 +547,7 @@ testToolInteraction('/tools/image-exif-cleaner/', async (page) => {
   const card = page.getByTestId('cleaned-image-card').first()
   await expect(card).toBeVisible()
   await expect(card).toContainText('GPS位置情報IFD (0x8825)')
-  await expect(card).toContainText('削除後再検査: 検出 0 件 (安全)')
+  await expect(card).toContainText('削除後再検査: 検出 0 件')
 })
 
 testToolInteraction('/tools/ai-markdown-formatter/', async (page) => {
@@ -734,6 +734,14 @@ testToolInteraction('/tools/text-cleaner/', async (page) => {
 
   await page.getByLabel(/人名・旧字異体字も新字体へ変換/).check()
   expect(await cleanerOut.inputValue()).toContain('高橋様')
+
+  // 検査のみでは直さないので、残っている見えない文字を「0件」と表示しない（#173）
+  const status = page.getByTestId('cleaner-after-status')
+  await expect(status).toContainText('出力の不可視・危険文字 0件')
+  await presetGroup.getByRole('button', { name: '検査のみ' }).click()
+  await expect(status).toContainText('検査のみ: 出力は入力のままです')
+  await expect(status).toContainText('出力にゼロ幅・特殊空白 1件残存')
+  await expect(status).not.toContainText('0件')
 })
 
 testToolInteraction('/tools/offline-qr-password/', async (page) => {

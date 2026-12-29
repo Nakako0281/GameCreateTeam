@@ -13,6 +13,7 @@ import {
 import {
   SAMPLE_DIRTY_TEXT,
   cleanText,
+  countInvisibleIssues,
   getPresetOptions,
   type CircledNumberStyle,
   type CleanerOptions,
@@ -148,6 +149,8 @@ export default function TextCleaner() {
     result.afterMetrics.graphemes - result.beforeMetrics.graphemes
   const sjisAfterRemainingIssues =
     result.afterMetrics.sjisUnencodableCount + result.afterMetrics.cp932ExtCount
+  const remainingInvisible = countInvisibleIssues(result.afterIssueCounts)
+  const isInspectOnly = options.preset === 'inspect-only'
   const hasInput = sourceText.length > 0
 
   return (
@@ -299,7 +302,9 @@ export default function TextCleaner() {
                     : 'bg-slate-100 text-slate-600'
                 }`}
               >
-                {result.summary.totalReplacements}箇所を修正
+                {isInspectOnly
+                  ? '検査のみ（変換なし）'
+                  : `${result.summary.totalReplacements}箇所を修正`}
               </span>
               <button
                 type="button"
@@ -326,7 +331,7 @@ export default function TextCleaner() {
             rows={6}
             readOnly
             value={result.cleanedText}
-            placeholder="整形後の安全なテキストがここに表示されます。"
+            placeholder="整形後のテキストがここに表示されます。"
             className="w-full rounded-xl border border-slate-200 bg-slate-50/60 p-3 font-mono text-xs leading-relaxed text-slate-900 focus:border-sky-500 focus:outline-none"
           />
         </div>
@@ -475,12 +480,25 @@ export default function TextCleaner() {
               </span>
             ) : (
               <>
-                {result.afterIssueCounts.critical > 0 ? (
+                {isInspectOnly && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700">
+                    <Eye className="h-3.5 w-3.5" />
+                    検査のみ: 出力は入力のままです
+                  </span>
+                )}
+                {remainingInvisible.dangerous > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 font-bold text-rose-900">
                     <ShieldAlert className="h-3.5 w-3.5" />
-                    出力に危険制御文字 {result.afterIssueCounts.critical}件残存
+                    出力に危険制御文字 {remainingInvisible.dangerous}件残存
                   </span>
-                ) : (
+                )}
+                {remainingInvisible.hidden > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    出力にゼロ幅・特殊空白 {remainingInvisible.hidden}件残存
+                  </span>
+                )}
+                {remainingInvisible.dangerous + remainingInvisible.hidden === 0 && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     出力の不可視・危険文字 0件

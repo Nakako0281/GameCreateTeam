@@ -8,6 +8,7 @@ import {
   cleanText,
   classifyCp932Char,
   computeTextMetrics,
+  countInvisibleIssues,
   getPresetOptions,
   inspectTextIssues,
 } from '../text-cleaner'
@@ -27,6 +28,15 @@ describe('text-cleaner pure logic', () => {
     expect(res.afterIssueCounts.promptTag).toBe(0)
     expect(res.afterIssueCounts.zeroWidth).toBe(0)
     expect(res.afterIssueCounts.exoticSpace).toBe(0)
+  })
+
+  it('検査のみでは、残った見えない文字を0件と数えない (#173)', () => {
+    const input = 'a\u200Bb\u00A0c\u202Ed\u0001'
+    const inspected = cleanText(input, getPresetOptions('inspect-only'))
+    expect(inspected.cleanedText).toBe(input)
+    expect(countInvisibleIssues(inspected.afterIssueCounts)).toEqual({ dangerous: 1, hidden: 3 })
+    const cleaned = cleanText(input, getPresetOptions('standard'))
+    expect(countInvisibleIssues(cleaned.afterIssueCounts)).toEqual({ dangerous: 0, hidden: 0 })
   })
 
   it('repairs Kangxi radicals and CJK radical supplements into standard kanji', () => {
