@@ -312,7 +312,7 @@ test('proves zero input data leakage across all 11 tools even when AdSense and G
   await page.getByRole('button', { name: 'GPS/EXIF入りサンプル画像で検証' }).click()
   const card = page.getByTestId('cleaned-image-card').first()
   await expect(card).toContainText('GPS位置情報IFD (0x8825)')
-  await expect(card).toContainText('削除後再検査: 検出 0 件 (安全)')
+  await expect(card).toContainText('削除後再検査: 検出 0 件')
   await sandbox.snapshotDataLayer('/tools/image-exif-cleaner/')
 
   // 5. AI Markdown Formatter（外部トラッカー画像も挿入して遮断証明）

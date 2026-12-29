@@ -1,7 +1,10 @@
 export interface ImageMetadataReport {
   format: 'JPEG' | 'PNG' | 'WEBP' | 'UNKNOWN'
   hasExif: boolean
+  /** 緯度か経度が入っていると確認できたときだけ true */
   hasGpsTag: boolean
+  /** GPS の入れ物はあるが壊れていて、位置情報の有無を確かめられない */
+  gpsUnreadable: boolean
   hasXmpOrIptc: boolean
   hasPngTextChunks: boolean
   detectedTags: string[]
@@ -49,22 +52,50 @@ function readUInt32(
         0
 }
 
+type GpsIfdState = 'coordinates' | 'other-tags' | 'empty' | 'unreadable'
+
+/**
+ * GPS の入れ物の中身を読む。Windows の「プロパティや個人情報を削除」は中身だけを消し、
+ * 空の入れ物を残すため、入れ物があるだけでは「位置情報あり」と言えない（#176）。
+ */
+function inspectGpsIfd(
+  bytes: Uint8Array,
+  gpsPos: number,
+  end: number,
+  littleEndian: boolean
+): GpsIfdState {
+  if (gpsPos + 2 > end) return 'unreadable'
+  const count = readUInt16(bytes, gpsPos, littleEndian)
+  let state: GpsIfdState = 'empty'
+  for (let i = 0; i < count; i++) {
+    const entry = gpsPos + 2 + i * 12
+    if (entry + 12 > end) return 'unreadable'
+    const tagId = readUInt16(bytes, entry, littleEndian)
+    if (tagId === 0x0002 || tagId === 0x0004) return 'coordinates'
+    // 0x0000 は版番号、0xEA1C は Windows の詰め物で、どちらも情報を持たない
+    if (tagId !== 0x0000 && tagId !== 0xea1c) state = 'other-tags'
+  }
+  return state
+}
+
 function inspectTiffIfdForTags(
   bytes: Uint8Array,
-  tiffStart: number
-): { hasGps: boolean; extraTags: string[] } {
+  tiffStart: number,
+  end: number
+): { hasGps: boolean; gpsUnreadable: boolean; extraTags: string[] } {
   const extraTags: string[] = []
   let hasGps = false
-  if (tiffStart + 8 > bytes.length) return { hasGps, extraTags }
+  let gpsUnreadable = false
+  if (tiffStart + 8 > bytes.length) return { hasGps, gpsUnreadable, extraTags }
 
   const endianMarker = asciiAt(bytes, tiffStart, 2)
   if (endianMarker !== 'II' && endianMarker !== 'MM') {
-    return { hasGps, extraTags }
+    return { hasGps, gpsUnreadable, extraTags }
   }
   const littleEndian = endianMarker === 'II'
   const ifdOffset = readUInt32(bytes, tiffStart + 4, littleEndian)
   const ifdPos = tiffStart + ifdOffset
-  if (ifdPos + 2 > bytes.length) return { hasGps, extraTags }
+  if (ifdPos + 2 > bytes.length) return { hasGps, gpsUnreadable, extraTags }
 
   const entryCount = readUInt16(bytes, ifdPos, littleEndian)
   const maxEntries = Math.min(entryCount, 128)
@@ -73,8 +104,21 @@ function inspectTiffIfdForTags(
     if (entryOffset + 12 > bytes.length) break
     const tagId = readUInt16(bytes, entryOffset, littleEndian)
     if (tagId === 0x8825) {
-      hasGps = true
-      extraTags.push('GPS位置情報IFD (0x8825)')
+      const pointer = readUInt32(bytes, entryOffset + 8, littleEndian)
+      // TIFF ヘッダー（8バイト）より前を指す位置は壊れている
+      const state =
+        pointer < 8
+          ? 'unreadable'
+          : inspectGpsIfd(bytes, tiffStart + pointer, end, littleEndian)
+      if (state === 'coordinates') {
+        hasGps = true
+        extraTags.push('GPS位置情報IFD (0x8825)')
+      } else if (state === 'other-tags') {
+        extraTags.push('GPSの付随情報（緯度・経度なし）')
+      } else if (state === 'unreadable') {
+        gpsUnreadable = true
+        extraTags.push('GPS欄あり（壊れていて位置情報の有無を確認できません）')
+      }
     } else if (tagId === 0x010f) {
       extraTags.push('メーカー名 (Make)')
     } else if (tagId === 0x0110) {
@@ -84,13 +128,14 @@ function inspectTiffIfdForTags(
     }
   }
 
-  return { hasGps, extraTags }
+  return { hasGps, gpsUnreadable, extraTags }
 }
 
 export function inspectImageMetadata(bytes: Uint8Array): ImageMetadataReport {
   const detectedTags: string[] = []
   let hasExif = false
   let hasGpsTag = false
+  let gpsUnreadable = false
   let hasXmpOrIptc = false
   let hasPngTextChunks = false
 
@@ -113,8 +158,13 @@ export function inspectImageMetadata(bytes: Uint8Array): ImageMetadataReport {
         if (asciiAt(bytes, dataStart, 6) === 'Exif\0\0') {
           hasExif = true
           detectedTags.push('JPEG EXIF (APP1)')
-          const tiffResult = inspectTiffIfdForTags(bytes, dataStart + 6)
+          const tiffResult = inspectTiffIfdForTags(
+            bytes,
+            dataStart + 6,
+            offset + 2 + segLength
+          )
           if (tiffResult.hasGps) hasGpsTag = true
+          if (tiffResult.gpsUnreadable) gpsUnreadable = true
           for (const t of tiffResult.extraTags) {
             if (!detectedTags.includes(t)) detectedTags.push(t)
           }
@@ -139,10 +189,16 @@ export function inspectImageMetadata(bytes: Uint8Array): ImageMetadataReport {
       format: 'JPEG',
       hasExif,
       hasGpsTag,
+      gpsUnreadable,
       hasXmpOrIptc,
       hasPngTextChunks: false,
       detectedTags,
-      riskLevel: hasGpsTag ? 'high' : hasExif || hasXmpOrIptc ? 'medium' : 'clean',
+      riskLevel:
+        hasGpsTag || gpsUnreadable
+          ? 'high'
+          : hasExif || hasXmpOrIptc
+            ? 'medium'
+            : 'clean',
     }
   }
 
@@ -180,6 +236,7 @@ export function inspectImageMetadata(bytes: Uint8Array): ImageMetadataReport {
       format: 'PNG',
       hasExif,
       hasGpsTag: false,
+      gpsUnreadable: false,
       hasXmpOrIptc,
       hasPngTextChunks,
       detectedTags,
@@ -211,6 +268,7 @@ export function inspectImageMetadata(bytes: Uint8Array): ImageMetadataReport {
       format: 'WEBP',
       hasExif,
       hasGpsTag: false,
+      gpsUnreadable: false,
       hasXmpOrIptc,
       hasPngTextChunks: false,
       detectedTags,
@@ -222,6 +280,7 @@ export function inspectImageMetadata(bytes: Uint8Array): ImageMetadataReport {
     format: 'UNKNOWN',
     hasExif: false,
     hasGpsTag: false,
+    gpsUnreadable: false,
     hasXmpOrIptc: false,
     hasPngTextChunks: false,
     detectedTags: [],

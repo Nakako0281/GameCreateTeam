@@ -1216,24 +1216,29 @@ export default function PdfRedactor() {
                   <p className="text-[11px] text-slate-500">出力PDF 再検査: 抽出テキスト</p>
                   <p
                     data-testid="pdf-after-text-chars"
-                    className="mt-0.5 text-sm font-bold text-emerald-700"
+                    className={`mt-0.5 text-sm font-bold ${output.verification.extractedTextCharCount === 0 ? 'text-emerald-700' : 'text-amber-800'}`}
                   >
-                    {output.verification.extractedTextCharCount} 文字（コピー・検索不能）
+                    {output.verification.extractedTextCharCount} 文字
+                    {output.verification.extractedTextCharCount === 0 ? '（コピー・検索不能）' : '（残っています）'}
                   </p>
                 </div>
                 <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
                   <p className="text-[11px] text-slate-500">出力PDF 再検査: メタデータ/XMP</p>
                   <p
                     data-testid="pdf-after-metadata-count"
-                    className="mt-0.5 text-sm font-bold text-emerald-700"
+                    className={`mt-0.5 text-sm font-bold ${output.verification.metadataCount === 0 ? 'text-emerald-700' : 'text-amber-800'}`}
                   >
-                    {output.verification.metadataCount} 件（完全消去済み）
+                    {output.verification.metadataCount} 件
+                    {output.verification.metadataCount === 0 ? '（完全消去済み）' : '（残っています）'}
                   </p>
                 </div>
                 <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
                   <p className="text-[11px] text-slate-500">注釈・フォーム・添付/JS</p>
-                  <p className="mt-0.5 text-sm font-bold text-emerald-700">
-                    {output.verification.totalRiskItems} 件（安全）
+                  <p
+                    className={`mt-0.5 text-sm font-bold ${output.verification.totalRiskItems === 0 ? 'text-emerald-700' : 'text-amber-800'}`}
+                  >
+                    {output.verification.totalRiskItems} 件
+                    {output.verification.totalRiskItems === 0 ? '（検出なし）' : '（残っています）'}
                   </p>
                 </div>
               </div>

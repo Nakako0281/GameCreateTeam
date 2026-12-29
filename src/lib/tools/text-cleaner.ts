@@ -922,6 +922,20 @@ function incrementCount(counts: TextIssueCounts, category: TextIssueCategory, se
   }
 }
 
+/**
+ * 見えないまま残っている文字の数（危険な制御文字と、ゼロ幅・制御文字・特殊空白）。
+ * 「0件」と表示してよいかは、必ず両方を見て決める。critical だけでは U+200B などを見落とす（#173）
+ */
+export function countInvisibleIssues(counts: TextIssueCounts): {
+  dangerous: number
+  hidden: number
+} {
+  return {
+    dangerous: counts.bidiControl + counts.promptTag,
+    hidden: counts.zeroWidth + counts.controlChar + counts.exoticSpace,
+  }
+}
+
 export function inspectTextIssues(
   text: string,
   {
