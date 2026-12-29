@@ -6,6 +6,7 @@ export const ALL_ROUTES = [
   '/privacy/',
   '/terms/',
   '/contact/',
+  '/photo-location-trials/',
   '/tools/ai-pii-masker/',
   '/tools/csv-encoding-fixer/',
   '/tools/image-exif-cleaner/',

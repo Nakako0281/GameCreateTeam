@@ -27,8 +27,11 @@ describe('audit-org-memory deterministic vs time-sensitive separation (Issue #52
       now: '2026-11-27T12:00:00Z',
     })
     expect(res.errors).toEqual([])
+    // 公開直後のページを次の Search Console の記録に含める案内は、料金の鮮度とは別の警告
     expect(
-      res.warnings.every((w) => w.includes('gemini-4-argon'))
+      res.warnings
+        .filter((w) => !w.startsWith('[GSC Warning]'))
+        .every((w) => w.includes('gemini-4-argon'))
     ).toBe(true)
   })
 

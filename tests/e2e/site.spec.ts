@@ -870,3 +870,20 @@ test('migrates legacy comma-separated custom terms in localStorage into chips an
   const localLen = await page.evaluate(() => window.localStorage.length)
   expect(localLen).toBe(0)
 })
+
+// global.css の overflow-x: clip により、表がはみ出しても横スクロールに出ないため、座標で確かめる（#177）
+test('撮影場所のページの表が、390px でも欠けずに読める', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/photo-location-trials/', { waitUntil: 'networkidle' })
+  const tables = page.getByTestId('photo-result-table')
+  await expect(tables).toHaveCount(2)
+  const overflowing = await tables.evaluateAll((els) =>
+    els.flatMap((el) => {
+      const right = Math.min(el.parentElement!.getBoundingClientRect().right, window.innerWidth) + 1
+      return [el, ...el.querySelectorAll('th, td')]
+        .filter((c) => c.getBoundingClientRect().right > right || c.scrollWidth > c.clientWidth + 1)
+        .map((c) => c.textContent)
+    })
+  )
+  expect(overflowing).toEqual([])
+})
