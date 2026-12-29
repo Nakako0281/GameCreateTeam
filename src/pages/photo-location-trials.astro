@@ -1,0 +1,133 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import PhraseHeading from '../components/PhraseHeading.astro'
+import PhotoResultTable from '../components/PhotoResultTable.astro'
+import { SITE_CONFIG } from '../config/site'
+import { PHOTO_SAVE_RESULTS, PHOTO_TO_PDF_RESULTS } from '../lib/photo-location-results'
+
+const title = '写真の撮影場所は、何をすると残り、何をすると消えるか（19通りの実測）'
+const description =
+  '位置情報つきの写真を、Windowsのペイント・フォト・エクスプローラー・Chrome・Edgeなどで保存やPDF化し、撮影場所・機種名・撮影日時が残るかを測った結果の表です。送る前の確かめ方も載せています。'
+const recordBase = `${SITE_CONFIG.repoIssuesUrl.replace(/\/issues$/, '')}/blob/main/docs/experiments`
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: '写真の撮影場所は、何をすると残り、何をすると消えるか',
+  description,
+  inLanguage: 'ja',
+  author: { '@type': 'Person', name: SITE_CONFIG.operatorName, url: SITE_CONFIG.operatorUrl },
+}
+const link = 'font-semibold text-sky-700 underline'
+---
+
+<BaseLayout title={title} description={description} jsonLd={jsonLd}>
+  <div class="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+    <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8">
+      <PhraseHeading
+        as="h1"
+        segments={['写真の撮影場所は、', '何をすると残り、', '何をすると', '消えるか']}
+        class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+      />
+
+      <div class="mt-4 text-sm leading-relaxed text-slate-700">
+        <p class="text-base font-semibold text-slate-900">
+          JPEGの写真を切り抜く・回転する・上書き保存する。試した6通りすべてで、撮影場所が残りました。
+        </p>
+        <p class="mt-2">
+          撮影場所の記録（GPS）が入った写真を、Windowsのパソコンで19通りの方法で保存・PDF化し、できたファイルに何が残るかを調べました。撮影場所が消えても、機種名や日時が残る方法もあります（2026年12月25日と28日に測定）。
+        </p>
+      </div>
+
+      <div class="mt-8 space-y-8 text-sm leading-relaxed text-slate-700">
+        <section aria-labelledby="results">
+          <h2 id="results" class="text-lg font-bold text-slate-900">測った結果</h2>
+
+          <h3 class="mt-3 text-base font-bold text-slate-900">写真のまま保存する</h3>
+          <PhotoResultTable
+            caption="写真のまま保存したときに残る情報"
+            actionLabel="したこと"
+            rows={PHOTO_SAVE_RESULTS}
+          />
+          <p class="mt-2">
+            ペイントで上書き保存すると、画像は圧縮し直されます。それでも、撮影場所などの記録は新しいファイルへ引き継がれました。3つの情報がすべて消えたのは、画面の切り取りや貼り付けのように、見た目だけを写して別の画像を作ったときです。
+          </p>
+
+          <h3 class="mt-6 text-base font-bold text-slate-900">写真をPDFにする</h3>
+          <p class="mt-1">PDFの中に入った写真を取り出して調べました。</p>
+          <PhotoResultTable
+            caption="写真をPDFにしたときに、PDFの中の写真に残る情報"
+            actionLabel="PDFの作り方"
+            rows={PHOTO_TO_PDF_RESULTS}
+          />
+          <p class="mt-2">
+            「Microsoft Print to PDF」は、どのアプリから印刷するかで結果が逆になりました。「PDFにしたから消えたはず」とは言えません。また、ペイントと「フォト」から作ったPDFには、写真の情報の代わりに、作成者としてWindowsのユーザー名、題名として写真のファイル名が入っていました。本名でパソコンを使っていると、名前が相手に伝わります。
+          </p>
+        </section>
+
+        <section aria-labelledby="check">
+          <h2 id="check" class="text-lg font-bold text-slate-900">送る前の確かめ方（Windows）</h2>
+          <ol class="mt-2 list-decimal space-y-1.5 pl-5">
+            <li>写真のファイルを右クリックし、「プロパティ」を開きます。</li>
+            <li>「詳細」タブを下へ動かし、「GPS」の欄を探します。緯度と経度があれば、撮影場所が記録されています。</li>
+            <li>同じタブで、撮影日時・カメラのモデル・作成者も見ておきます。</li>
+          </ol>
+          <p class="mt-2">
+            エクスプローラーの右側に出る「詳細」パネルには、機種名と撮影日時は出ましたが、撮影場所は出ませんでした。必ず「プロパティ」の方で確かめてください。
+          </p>
+          <p class="mt-2">
+            この方法で分かるのは、写真のファイルだけです。PDFのプロパティに出るのはPDF自体の作成者などで、中の写真の撮影場所は出ません。
+          </p>
+        </section>
+
+        <section aria-labelledby="remove">
+          <h2 id="remove" class="text-lg font-bold text-slate-900">消してから送るには</h2>
+          <ul class="mt-2 list-disc space-y-1.5 pl-5">
+            <li>
+              <strong class="text-slate-900">撮影場所と機種名だけ消せればよいとき:</strong>
+              「プロパティ」の「詳細」タブにある「プロパティや個人情報を削除」で消えました。ただし、画面の撮影日時が空になっても、ファイルには別の日時の記録が1つ残りました。
+            </li>
+            <li>
+              <strong class="text-slate-900">日時も消したいとき:</strong>
+              当サイトの<a href="/tools/image-exif-cleaner/" class={link}>画像の位置情報を消すツール</a>で同じ写真を書き出すと、WebP・JPEG・PNGのどれでも、撮影場所・機種名・日時は残りませんでした（2026年12月29日に測定）。写真はブラウザの中だけで処理し、サーバーへ送りません。
+            </li>
+            <li>
+              <strong class="text-slate-900">もうPDFになっているとき:</strong>
+              情報を消した写真でPDFを作り直すのが確実です。元の写真が無ければ、<a href="/tools/pdf-organizer/" class={link}>PDFを整理するツール</a>が、書き出すときに中のJPEG写真の撮影情報を外します。
+            </li>
+          </ul>
+          <p class="mt-2">
+            記録を消しても、写真に写った看板や景色から場所が分かることはあります。写っているものも見直してください。
+          </p>
+        </section>
+
+        <section aria-labelledby="conditions">
+          <h2 id="conditions" class="text-lg font-bold text-slate-900">測り方と限界</h2>
+          <dl class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
+            <dt class="font-semibold text-slate-900">使った写真</dt>
+            <dd>実験用に作ったJPEG画像。撮影場所（東京駅）・機種名・日時は架空の値</dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">パソコン</dt>
+            <dd>Windows 11 Home（ビルド 26300）1台</dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">アプリの版</dt>
+            <dd>
+              フォト 2608.1401.21.0／ペイント 11.2609.441.0／Snipping Tool 11.2610.26.0／Chrome 159.0.8154.60／Edge 159.0.4402.78
+            </dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">調べ方</dt>
+            <dd>できたファイルを、当サイトのツールとは別のライブラリ（Pillow）で読み取り</dd>
+            <dt class="mt-2 font-semibold text-slate-900 sm:mt-0">操作した人</dt>
+            <dd>「フォト」の3つは運営者、ほかはAIが操作</dd>
+          </dl>
+          <ul class="mt-3 list-disc space-y-1.5 pl-5">
+            <li>それぞれ1回ずつの結果です。アプリの更新や写真の種類で変わることがあるので、大事な写真は上の方法で毎回確かめてください。</li>
+            <li>ChromeとEdgeは、画面を出さない自動操作で測りました。ふだんの画面から保存した結果は確かめていません。</li>
+            <li>Mac・スマートフォン、メッセージアプリやメールで送った場合は測っていません。</li>
+          </ul>
+          <p class="mt-3">
+            測定の記録は公開しています:
+            <a href={`${recordBase}/photo-editing/README.md`} target="_blank" rel="noopener noreferrer" class={link}>保存と編集の記録</a>・<a href={`${recordBase}/photo-to-pdf/README.md`} target="_blank" rel="noopener noreferrer" class={link}>PDFにした記録</a>
+          </p>
+        </section>
+      </div>
+    </article>
+  </div>
+</BaseLayout>

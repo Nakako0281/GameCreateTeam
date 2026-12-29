@@ -231,7 +231,7 @@ test('loads ad/analytics scripts and the relaxed CSP only on eligible pages', as
       expect(headers['content-security-policy-report-only'], route).toBeUndefined()
     }
   }
-  expect(adPages).toHaveLength(ALL_ROUTES.length - 4 - CONFIDENTIAL_TOOL_SLUGS.length)
+  expect(adPages).toHaveLength(ALL_ROUTES.length - 5 - CONFIDENTIAL_TOOL_SLUGS.length)
 })
 
 test('keeps ad pages working when the relaxed CSP is enforced', async ({ page }) => {

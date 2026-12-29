@@ -1,0 +1,49 @@
+---
+import type { PhotoLocationResult, Remains } from '../lib/photo-location-results'
+
+interface Props {
+  caption: string
+  actionLabel: string
+  rows: PhotoLocationResult[]
+}
+
+const { caption, actionLabel, rows } = Astro.props
+// 色は補助。結果は必ず文字で書く
+const tone = (v: Remains) =>
+  v === '消える' ? 'text-slate-600' : 'font-semibold text-amber-800'
+---
+
+<table
+  data-testid="photo-result-table"
+  class="mt-2 w-full table-fixed border-collapse border border-slate-200 bg-white text-left text-xs sm:text-sm"
+>
+  <caption class="sr-only">{caption}</caption>
+  <colgroup>
+    <col class="w-[40%] sm:w-[58%]" />
+    <col class="w-[20%] sm:w-[14%]" />
+    <col class="w-[20%] sm:w-[14%]" />
+    <col class="w-[20%] sm:w-[14%]" />
+  </colgroup>
+  <thead class="bg-slate-50 text-slate-700">
+    <tr>
+      {[actionLabel, '位置情報', '機種名', '撮影日時'].map((label) => (
+        <th scope="col" class="border-b border-slate-200 px-1.5 py-2 font-semibold sm:px-3">{label}</th>
+      ))}
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map((row) => (
+        <tr class="border-b border-slate-100 align-top last:border-0">
+          <th scope="row" class="px-1.5 py-2 font-normal text-slate-900 sm:px-3">
+            {row.action}
+            {row.note && <span class="mt-0.5 block text-xs text-slate-600">{row.note}</span>}
+          </th>
+          {[row.location, row.model, row.takenAt].map((v) => (
+            <td class={`px-1.5 py-2 sm:px-3 ${tone(v)}`}>{v}</td>
+          ))}
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

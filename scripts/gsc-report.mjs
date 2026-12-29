@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 export const SNAPSHOT_FILE = 'docs/gsc-snapshots.json'
 const ORIGIN = 'https://temotobox.com'
-const FIXED_PATHS = ['/', '/about/', '/contact/', '/privacy/', '/terms/']
+const FIXED_PATHS = ['/', '/about/', '/contact/', '/privacy/', '/terms/', '/photo-location-trials/']
 const OWN_URL_RE = /^https?:\/\/temotobox\.com\/[\w\-/.]*$/
 const isCount = (n) => Number.isInteger(n) && n >= 0
 const isDate = (d) =>
