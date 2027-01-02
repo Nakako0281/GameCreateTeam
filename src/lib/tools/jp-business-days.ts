@@ -408,6 +408,25 @@ export function getJstTodayIso(nowMs: number = Date.now()): string {
   return `${year}-${month}-${day}`
 }
 
+export interface InitialDates {
+  today: string
+  monthStart: string
+  monthEnd: string
+  reiwa: { year: string; month: string; day: string }
+}
+
+/** 画面を開いたときと「初期値に戻す」で使う日付。固定の年月にすると、月が変わるたびに古くなる（L-46）。 */
+export function getInitialDates(todayIso: string = getJstTodayIso()): InitialDates {
+  const { year, month, day } = parseIsoDate(todayIso) ?? { year: 2026, month: 12, day: 1 }
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return {
+    today: formatIsoDate({ year, month, day }),
+    monthStart: formatIsoDate({ year, month, day: 1 }),
+    monthEnd: formatIsoDate({ year, month, day: lastDay }),
+    reiwa: { year: String(year - 2018), month: String(month), day: String(day) },
+  }
+}
+
 function getNthMonday(year: number, month: number, nth: number): number {
   const firstDow = getDayOfWeek({ year, month, day: 1 })
   const firstMonday = 1 + ((1 - firstDow + 7) % 7)

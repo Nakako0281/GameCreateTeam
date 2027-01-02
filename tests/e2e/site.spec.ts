@@ -818,6 +818,18 @@ testToolInteraction('/tools/jp-business-days/', async (page) => {
   await expect(page.getByTestId('estimated-equinox-badge')).toBeVisible()
 })
 
+test('営業日計算は、開いた日の日付から始まる（L-46）', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-03-09T15:30:00Z')) // JST では 3/10
+  await page.goto('/tools/jp-business-days/', { waitUntil: 'networkidle' })
+  await expect(page.locator('#offset-base-date')).toHaveValue('2027-03-10')
+  await expect(page.getByTestId('monthly-visual-calendar')).toContainText('2027年（令和9年）3月')
+  await page.getByRole('button', { name: '連休サンプルを試す' }).click()
+  await page.getByRole('button', { name: '初期値に戻す' }).click()
+  await expect(page.locator('#offset-base-date')).toHaveValue('2027-03-10')
+  await page.getByRole('tab', { name: '期間の日数' }).click()
+  await expect(page.getByTestId('range-business-days')).toContainText('22')
+})
+
 testToolInteraction('/tools/regex-tester-jp/', async (page) => {
   await expect(page.getByTestId('regex-match-count-badge')).toContainText(
     '2 件一致'

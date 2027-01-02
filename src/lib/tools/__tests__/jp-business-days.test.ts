@@ -17,6 +17,7 @@ import {
   formatScheduleDelimited,
   fromEpochDays,
   getDefaultHolidayRules,
+  getInitialDates,
   getJapaneseHolidaysForYear,
   getJstTodayIso,
   parseCustomHolidaysText,
@@ -44,6 +45,18 @@ describe('jp-business-days: calendar arithmetic & validation', () => {
     // 2026-11-29 23:59:59 JST = 2026-11-29 14:59:59 UTC
     const beforeMidnightJst = Date.UTC(2026, 10, 29, 14, 59, 59)
     expect(getJstTodayIso(beforeMidnightJst)).toBe('2026-11-29')
+  })
+})
+
+describe('jp-business-days: 画面を開いたときの日付（L-46）', () => {
+  it('今日と、その月の初日・末日を返す', () => {
+    expect(getInitialDates('2027-01-01')).toEqual({
+      today: '2027-01-01',
+      monthStart: '2027-01-01',
+      monthEnd: '2027-01-31',
+      reiwa: { year: '9', month: '1', day: '1' },
+    })
+    expect(getInitialDates('2028-02-10').monthEnd).toBe('2028-02-29')
   })
 })
 

@@ -33,7 +33,7 @@ import {
   countBusinessDaysInRange,
   formatScheduleDelimited,
   getDefaultHolidayRules,
-  getJstTodayIso,
+  getInitialDates,
   parseIsoDate,
   type ClosingDayOption,
   type DayScheduleRow,
@@ -137,6 +137,21 @@ export default function JpBusinessDays() {
   // コピー状態・CSV Blob URL
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [csvDownloadUrl, setCsvDownloadUrl] = useState<string | null>(null)
+
+  const applyInitialDates = () => {
+    const initial = getInitialDates()
+    setBaseDateIso(initial.today)
+    setRangeStartIso(initial.monthStart)
+    setRangeEndIso(initial.monthEnd)
+    setTransactionDateIso(initial.today)
+    setSeirekiCheckIso(initial.today)
+    setWarekiYearInput(initial.reiwa.year)
+    setWarekiMonthInput(initial.reiwa.month)
+    setWarekiDayInput(initial.reiwa.day)
+  }
+
+  // 静的HTMLの日付はビルド時と同じ固定値なので、開いた後に今日（JST）へ合わせる（L-46）
+  useEffect(applyInitialDates, [])
 
   // マウント時にユーザーが過去に明示保存していた場合のみ localStorage を復元
   useEffect(() => {
@@ -373,16 +388,12 @@ export default function JpBusinessDays() {
   }
 
   const handleSetJstToday = () => {
-    const today = getJstTodayIso()
-    const parsed = parseIsoDate(today)
+    const { today, monthEnd } = getInitialDates()
     setBaseDateIso(today)
     setTransactionDateIso(today)
     setSeirekiCheckIso(today)
-    if (parsed) {
-      const monthEnd = `${String(parsed.year).padStart(4, '0')}-${String(parsed.month).padStart(2, '0')}-${String(new Date(Date.UTC(parsed.year, parsed.month, 0)).getUTCDate()).padStart(2, '0')}`
-      setRangeStartIso(today)
-      setRangeEndIso(monthEnd)
-    }
+    setRangeStartIso(today)
+    setRangeEndIso(monthEnd)
   }
 
   const handleLoadSilverWeekSample = () => {
@@ -405,15 +416,12 @@ export default function JpBusinessDays() {
 
   const handleResetAll = () => {
     setRules(getDefaultHolidayRules())
-    setBaseDateIso(DEFAULT_BASE_DATE_ISO)
+    applyInitialDates()
     setOffsetDirection('after')
     setOffsetCountInput('5')
     setIncludeStartDay(false)
-    setRangeStartIso(DEFAULT_RANGE_START_ISO)
-    setRangeEndIso(DEFAULT_RANGE_END_ISO)
     setIncludeEndDate(true)
     setHoursPerDayInput('8')
-    setTransactionDateIso(DEFAULT_BASE_DATE_ISO)
     setClosingDay('end')
     setMonthOffset(1)
     setPaymentDay('end')
